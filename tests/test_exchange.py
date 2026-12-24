@@ -1,0 +1,121 @@
+"""The exchange between validator and miner, with real signatures and real sealing. Only the chain is faked."""
+import asyncio
+import datetime as dt
+import json
+from types import SimpleNamespace
+
+import bittensor as bt
+import pytest
+from bittensor import timelock
+from conftest import at, ukpn
+from fastapi.testclient import TestClient
+
+from ohmward import chain, miner, rounds, validator
+from ohmward.timeline import UTC
+
+VALIDATOR, MINER, STRANGER = (chain.key(f"//{n}") for n in ("v", "m", "s"))
+
+
+class FakeChain:
+    def __init__(self):
+        self.notes = {}
+        neurons = {VALIDATOR.ss58_address: SimpleNamespace(validator_permit=True),
+                   STRANGER.ss58_address: SimpleNamespace(validator_permit=False)}
+
+        async def metagraph(_):
+            return SimpleNamespace(by_hotkey=neurons.get)
+
+        async def commitment(_, hotkey):
+            return self.notes.get(hotkey)
+
+        self.subnets = SimpleNamespace(metagraph=metagraph)
+        self.identity = SimpleNamespace(commitment=commitment)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_):
+        pass
+
+    async def execute(self, *_):
+        return SimpleNamespace(success=True)
+
+
+@pytest.fixture
+def world(feed, monkeypatch):
+    feed.see(0, ukpn("A", estimate=240))
+    feed.see(0, ukpn("B", estimate=200))
+    feed.passes(0, 30)
+    fake = FakeChain()
+    monkeypatch.setattr(miner.bt, "Subtensor", lambda *_: fake)
+
+    async def publish(client, netuid, hotkey, text):
+        client.notes[hotkey.ss58_address] = SimpleNamespace(data=text, block=7)
+
+    monkeypatch.setattr(chain, "publish_note", publish)
+    round_ = rounds.make(feed.read(until=30), at(30), [MINER.ss58_address], dt.timedelta(minutes=2), dt.timedelta(minutes=3))
+    round_["reveal_at"] = rounds.iso(dt.datetime.now(UTC) + dt.timedelta(hours=1))  # a seal can only open in the future
+    api = miner.app("simple", MINER, 2, "local", feed.folder, 8101, "127.0.0.1")
+    with TestClient(api) as http:
+        yield SimpleNamespace(round=round_, http=http, chain=fake)
+
+
+def ask(world, signer=VALIDATOR, body=None, receiver=MINER):
+    body = body or rounds.body(world.round)
+    headers = bt.http_auth.sign(signer, method="POST", path="/round", body=body, receiver_ss58=receiver.ss58_address)
+    return world.http.post("/round", content=body, headers=headers)
+
+
+def check(world, answer, hotkey=MINER):
+    return asyncio.run(validator._check(world.chain, 2, world.round, hotkey.ss58_address, answer))
+
+
+def arrived(sealed, minute=31):
+    return {"sealed": sealed, "received_at": rounds.iso(at(minute))}
+
+
+def test_a_sealed_answer_is_accepted_and_nobody_can_open_it_early(world):
+    sealed = ask(world).json()["sealed"]
+    assert check(world, arrived(sealed))["block"] == 7
+    with pytest.raises(timelock.TimelockNotReady):
+        timelock.decrypt(sealed)
+
+
+@pytest.mark.parametrize("model", ["baseline", "simple", "copier"])
+def test_every_example_miner_answers_every_cut(world, feed, model):
+    assert set(miner.answers(model, world.round, feed.read(until=30))) == set(world.round["cuts"])
+
+
+def test_miners_only_answer_validators_who_signed_this_request_for_them(world):
+    assert ask(world, signer=STRANGER).status_code == 403
+    assert ask(world, receiver=STRANGER).status_code == 401
+    assert world.http.post("/round", content=rounds.body(world.round)).status_code == 401
+
+
+def test_late_answers_are_refused(world):
+    sealed = ask(world).json()["sealed"]
+    assert check(world, arrived(sealed, minute=33))["why"] == "arrived after the lock"
+
+
+def test_an_answer_that_differs_from_its_fingerprint_is_refused(world):
+    ask(world)
+    other = timelock.encrypt("something else", reveal_at=world.round["reveal_at"]).hex()
+    assert check(world, arrived(other))["why"] == "its fingerprint isn't on chain"
+
+
+def test_a_seal_that_opens_at_another_time_is_refused(world):
+    sealed = timelock.encrypt("x", reveal_at=dt.datetime.now(UTC) + dt.timedelta(days=30)).hex()
+    assert check(world, arrived(sealed))["why"] == "sealed until a different time"
+
+
+@pytest.mark.parametrize("junk", ["zz", "00", "0x", 7, {"a": 1}])
+def test_junk_is_refused_without_a_crash(world, junk):
+    out = check(world, arrived(junk))
+    assert out["sealed"] is None and out["why"]
+    json.dumps(out)
+
+
+def test_development_keys_are_refused_off_the_local_chain():
+    with pytest.raises(SystemExit):
+        chain.refuse_dev_key("//Alice", "test")
+    chain.refuse_dev_key("//Alice", "ws://127.0.0.1:9944")
