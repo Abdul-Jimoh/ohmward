@@ -1,0 +1,219 @@
+"""Turn the recorder's raw versions into one timeline per power cut, with a settled end or "can't tell".
+
+The rules for "ended", per network:
+
+  ukpn  The row says Restored and carries restoreddatetime. That time is the end.
+  npg   incidentstatus moves from 5 to 6. The end is the updatedate on the first row that says 6.
+  nged  The feed never says a cut is over; its rows just leave. These cuts are never settled.
+
+and for all of them:
+
+  * An end only settles after the network has said "restored" for QUIET without reopening the cut.
+  * A row that leaves while the cut is open is "can't tell", never an end.
+  * If our recorder was off for more than MAX_GAP around the moment a cut turned to restored, it is "can't tell".
+"""
+import datetime as dt
+import json
+import pathlib
+from dataclasses import dataclass, field
+from zoneinfo import ZoneInfo
+
+UTC = dt.timezone.utc
+LONDON = ZoneInfo("Europe/London")
+QUIET = dt.timedelta(minutes=60)
+MAX_GAP = dt.timedelta(minutes=15)
+MIN_CUSTOMERS = 3
+
+OPEN, RESTORED, GONE = "open", "restored", "gone"
+
+
+def when(text):
+    """A published time as UTC. The networks that leave the zone out write UK local time."""
+    if not text:
+        return None
+    t = dt.datetime.fromisoformat(text)
+    return (t if t.tzinfo else t.replace(tzinfo=LONDON)).astimezone(UTC)
+
+
+@dataclass(frozen=True)
+class Version:
+    seen: dt.datetime
+    state: str
+    estimate: dt.datetime | None = None
+    ended: dt.datetime | None = None
+    customers: int = 0
+    calls: int = 0
+    stage: str = ""
+
+
+@dataclass
+class Cut:
+    id: str
+    network: str
+    started: dt.datetime
+    lat: float | None = None
+    lon: float | None = None
+    area: str = ""
+    versions: list = field(default_factory=list)
+
+    def at(self, moment):
+        """The version on show at a moment, or None if we hadn't seen the cut yet."""
+        seen = [v for v in self.versions if v.seen <= moment]
+        return seen[-1] if seen else None
+
+
+@dataclass(frozen=True)
+class Outcome:
+    status: str  # settled | open | void
+    ended: dt.datetime | None = None
+    why: str = ""
+
+
+def _ukpn(r):
+    if r["powercuttype"] == "Multiple":  # a map marker grouping other rows, not a cut
+        return None
+    over = r["powercuttype"] == "Restored"
+    return dict(id=r["incidentreference"], started=when(r["receiveddate"] or r["creationdatetime"]),
+                where=r.get("geopoint"), area=r["postcodesaffected"] or ""), dict(
+        state=RESTORED if over else OPEN, estimate=when(r["estimatedrestorationdate"]),
+        ended=when(r["restoreddatetime"]) if over else None, customers=r["nocustomeraffected"] or 0,
+        calls=r["nocallsreported"] or 0, stage=str(r["statusid"]))
+
+
+def _npg(r):
+    over = r["incidentstatus"] == 6
+    return dict(id=r["reference"], started=when(r["loggedtime"]), where=r.get("geopoint"), area=r["area"] or ""), dict(
+        state=RESTORED if over else OPEN, estimate=when(r["estimatedtimetillresolution"]),
+        ended=when(r["updatedate"]) if over else None,
+        customers=(r["totalconfirmedpowercut"] or 0) + (r["totalpredictedpowercut"] or 0),
+        calls=r["numberofcalls"] or 0, stage=str(r["customerstagesequence"]))
+
+
+def _nged(r):
+    n = lambda k: int(r[k] or 0)
+    return dict(id=r["Incident ID"], started=when(r["Start Time"]),
+                where={"lat": float(r["Location Latitude"]), "lon": float(r["Location Longitude"])}, area=r["Region"]), dict(
+        state=OPEN, estimate=when(r["ETR"]), customers=n("Confirmed Off") + n("Predicted Off"),
+        stage=r["Resource Status"])
+
+
+READERS = {"ukpn": _ukpn, "npg": _npg, "nged": _nged}
+
+
+def _lines(path):
+    with open(path) as f:
+        for line in f:
+            try:
+                yield json.loads(line)
+            except ValueError:
+                continue  # a line cut short by a crash
+
+
+class Recording:
+    """Everything the recorder saw up to `until`. Nothing later is read, so a replay can't peek."""
+
+    def __init__(self, folder, until=None):
+        folder = pathlib.Path(folder)
+        self.until = until
+        self.passes = {n: [] for n in READERS}
+        for line in _lines(folder / "passes.log"):
+            at = dt.datetime.fromisoformat(line["at"])
+            if until is None or at <= until:
+                for n in READERS:
+                    if line.get(n):
+                        self.passes[n].append(at)
+        self.cuts = {}
+        for network, read in READERS.items():
+            rows = []
+            for path in sorted(folder.glob(f"{network}-*.jsonl")):
+                rows += [x for x in _lines(path) if until is None or dt.datetime.fromisoformat(x["seen"]) <= until]
+            self._build(network, rows, read)
+
+    def _build(self, network, rows, read):
+        owner, live = {}, {}  # feed key -> cut, cut -> its keys still in the feed
+        batches = {}
+        for x in rows:
+            batches.setdefault(x["seen"], []).append(x)
+        for seen, batch in batches.items():
+            seen = dt.datetime.fromisoformat(seen)
+            touched = {}
+            for x in batch:
+                if x["row"] is None:
+                    cut_id = owner.pop(x["key"], None)
+                    if cut_id:
+                        live[cut_id].discard(x["key"])
+                        touched.setdefault(cut_id, None)
+                    continue
+                parsed = read(x["row"])
+                if parsed is None:
+                    continue
+                about, version = parsed
+                cut = self.cuts.get(about["id"])
+                if cut is None:
+                    where = about["where"] or {}
+                    cut = self.cuts[about["id"]] = Cut(about["id"], network, about["started"], where.get("lat"),
+                                                      where.get("lon"), about["area"])
+                owner[x["key"]] = cut.id
+                live.setdefault(cut.id, set()).add(x["key"])
+                # One npg cut is published as a row per postcode. It is open while any of them is.
+                if touched.get(cut.id) is None or version["state"] == OPEN:
+                    touched[cut.id] = version
+            for cut_id, version in touched.items():
+                versions = self.cuts[cut_id].versions
+                if version is None:
+                    if live[cut_id]:
+                        continue  # some of its rows left, others remain
+                    new = Version(seen, GONE)
+                else:
+                    new = Version(seen, **version)
+                if not versions or _facts(versions[-1]) != _facts(new):
+                    versions.append(new)
+
+    @property
+    def last_pass(self):
+        return max((p[-1] for p in self.passes.values() if p), default=None)
+
+    def outcome(self, cut_id):
+        """What the record says happened, as of the last pass."""
+        cut = self.cuts[cut_id]
+        if cut.network == "nged":
+            return Outcome("void", why="National Grid never publishes when a cut ended")
+        # The end that counts is the start of the final unbroken run of "restored".
+        run = None
+        for i, v in enumerate(cut.versions):
+            if v.state == RESTORED:
+                run = i if run is None else run
+            elif v.state == OPEN:
+                run = None
+            elif run is None:  # gone while open
+                later = cut.versions[i + 1:]
+                if not later:
+                    return Outcome("void", why="left the feed while still open")
+        if run is None:
+            return Outcome("open")
+        first = cut.versions[run]
+        if first.ended is None:
+            return Outcome("void", why="marked restored without a time")
+        before = [p for p in self.passes[cut.network] if p < first.seen - dt.timedelta(seconds=60)]
+        if not before or first.seen - before[-1] > MAX_GAP:
+            return Outcome("void", why="we weren't recording when it was restored")
+        watched = [p for p in self.passes[cut.network] if p >= first.seen]
+        if any(b - a > MAX_GAP for a, b in zip(watched, watched[1:]) if a < first.seen + QUIET):
+            return Outcome("void", why="we stopped recording before the end was settled")
+        left = next((v.seen for v in cut.versions[run:] if v.state == GONE), None)
+        if left and left < first.seen + QUIET:
+            return Outcome("void", why="left the feed before the end was settled")
+        if not watched or watched[-1] < first.seen + QUIET:
+            return Outcome("open", why="restored, waiting to see if it reopens")
+        return Outcome("settled", ended=first.ended)
+
+    def biggest(self, cut_id):
+        return max(v.customers for v in self.cuts[cut_id].versions)
+
+    def open_at(self, moment):
+        return [c for c in self.cuts.values() if (v := c.at(moment)) and v.state == OPEN]
+
+
+def _facts(v):
+    # npg moves updatedate on every pass; only the first "restored" time means anything.
+    return (v.state, v.estimate, v.customers, v.calls, v.stage)

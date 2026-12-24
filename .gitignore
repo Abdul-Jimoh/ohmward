@@ -1,4 +1,13 @@
 data/raw/
+data/recorder.log
+data/local/
 __pycache__/
+.pytest_cache/
+*.egg-info/
 .venv/
 .env*
+.tools/
+video/out/
+*.md
+!README.md
+!AGENTS.md
