@@ -13,6 +13,7 @@ and for all of them:
   * If our recorder was off for more than MAX_GAP around the moment a cut turned to restored, it is "can't tell".
 """
 import datetime as dt
+import gzip
 import json
 import pathlib
 from dataclasses import dataclass, field
@@ -101,7 +102,7 @@ READERS = {"ukpn": _ukpn, "npg": _npg, "nged": _nged}
 
 
 def _lines(path):
-    with open(path) as f:
+    with (gzip.open(path, "rt") if path.suffix == ".gz" else open(path)) as f:
         for line in f:
             try:
                 yield json.loads(line)
@@ -125,7 +126,7 @@ class Recording:
         self.cuts = {}
         for network, read in READERS.items():
             rows = []
-            for path in sorted(folder.glob(f"{network}-*.jsonl")):
+            for path in sorted(folder.glob(f"{network}-*.jsonl*")):
                 rows += [x for x in _lines(path) if until is None or dt.datetime.fromisoformat(x["seen"]) <= until]
             self._build(network, rows, read)
 

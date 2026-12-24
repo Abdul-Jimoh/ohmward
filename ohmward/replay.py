@@ -1,0 +1,68 @@
+"""Replay real, recorded power cuts through the pay rule. No chain, no install: python3 is enough.
+
+    python3 -m ohmward.replay
+
+Rounds are opened at past moments. Each miner is given only what had been recorded by then, and is scored on what the
+power companies published later. Because the outcomes already exist, a replay tests the pay rule; it is not evidence
+that a forecast was made in advance. The rounds in data/rounds/ are: their answers were sealed first.
+"""
+import argparse
+import datetime as dt
+
+from . import forecast, rounds, scoring
+from .timeline import Recording
+
+
+def cast(round_, recording, moment):
+    """The example miners, and three cheats that should earn nothing extra."""
+    reference = {c: dt.datetime.fromisoformat(x["reference"]) for c, x in round_["cuts"].items()}
+    simple = {c: t for c, t in forecast.simple_model(recording, moment).items() if c in reference}
+    easy = sorted(reference, key=lambda c: reference[c])[:max(1, len(reference) // 3)]
+    return {
+        "baseline": reference,
+        "simple": simple,
+        "copier": {c: t + dt.timedelta(minutes=i % 3 - 1) for i, (c, t) in enumerate(simple.items())},
+        "always-soon": {c: moment + forecast.SOONEST for c in reference},
+        "always-late": {c: moment + dt.timedelta(hours=12) for c in reference},
+        "easy-cuts-only": {c: simple[c] for c in easy},
+    }
+
+
+def replay(folder, every, warmup, horizon):
+    read = rounds.reader(folder)
+    whole = Recording(folder)
+    moment = min(p[0] for p in whole.passes.values() if p) + warmup
+    done = []
+    while moment + horizon + scoring.SETTLING <= whole.last_pass:
+        past = read(moment)
+        round_ = rounds.make(past, moment, [], dt.timedelta(0), dt.timedelta(0), horizon)
+        if round_["cuts"]:
+            answers = cast(round_, past, moment)
+            round_["miners"] = sorted(answers)
+            done.append((round_, answers))
+        moment += every
+    return done, scoring.pay(done, read)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--recording", default="data/sample")
+    ap.add_argument("--every", type=int, default=60, help="minutes between rounds")
+    ap.add_argument("--warmup", type=int, default=60, help="minutes recorded before the first round")
+    ap.add_argument("--horizon", type=int, default=int(scoring.HORIZON.total_seconds() // 60), help="minutes ahead each round looks")
+    a = ap.parse_args()
+    done, board = replay(a.recording, *(dt.timedelta(minutes=m) for m in (a.every, a.warmup, a.horizon)))
+    if not done:
+        raise SystemExit("the recording is too short to replay")
+    c = board["counts"]
+    distinct = {k for r in board["rounds"].values() for k, o in r["outcomes"].items() if "ended" in o}
+    print(f"{len(done)} rounds on recorded cuts, {done[0][0]['opened_at'][:16]} to {done[-1][0]['opened_at'][:16]} UTC")
+    print(f"each miner was asked {sum(c.values())} times about {len(distinct)} different cuts that count: "
+          f"{c['ended']} ended in time, {c['outlasted']} outlasted the horizon, {c['void']} don't count\n")
+    print(f"{'miner':<16}{'minutes closer than the reference':>34}{'share of pay':>15}")
+    for h, m in sorted(board["miners"].items(), key=lambda x: (-x[1]["share"], -x[1]["minutes_closer"])):
+        print(f"{h:<16}{m['minutes_closer']:>34.1f}{m['share']:>15.1%}" + (f"   shares with {', '.join(m['same_as'])}" if m["same_as"] else ""))
+
+
+if __name__ == "__main__":
+    main()
