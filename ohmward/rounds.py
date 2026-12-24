@@ -5,11 +5,12 @@ encrypted) and, once the seal's time has passed, answers.json. The seal is timel
 drand beacon: nobody, the miner and validator included, can open an answer before reveal_at.
 """
 import datetime as dt
+import functools
 import hashlib
 import json
 import pathlib
 
-from . import forecast
+from . import forecast, scoring
 from .timeline import UTC, Recording
 
 
@@ -17,7 +18,7 @@ def iso(t):
     return t.astimezone(UTC).isoformat()
 
 
-def make(recording, moment, miners, lock_after, reveal_after):
+def make(recording, moment, miners, lock_after, reveal_after, horizon=scoring.HORIZON):
     """The list every miner answers: all open cuts on networks that publish an end, with the reference beside each."""
     reference = forecast.reference(recording, moment)
     cuts = {}
@@ -30,6 +31,8 @@ def make(recording, moment, miners, lock_after, reveal_after):
                         "customers": v.customers, "calls": v.calls, "reference": iso(reference[cut.id])}
     return {"id": moment.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ"), "opened_at": iso(moment),
             "locks_at": iso(moment + lock_after), "reveal_at": iso(moment + reveal_after),
+            "horizon_at": iso(moment + lock_after + horizon),
+            "closes_at": iso(moment + lock_after + horizon + scoring.SETTLING),
             "miners": sorted(miners), "cuts": cuts}
 
 
@@ -102,5 +105,6 @@ def open_sealed(folder, wait=False):
     return opened
 
 
-def recording_at(folder, moment=None):
-    return Recording(folder, until=moment)
+def reader(folder):
+    """Reads the recording as it stood at a moment, remembering the last few."""
+    return functools.lru_cache(maxsize=8)(lambda moment: Recording(folder, until=moment))

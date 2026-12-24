@@ -2,13 +2,19 @@
 
 The rule in one sentence: you are paid for the minutes of error you take off the published reference forecast,
 averaged over every cut on the list, and miners who give the same answers share one payment.
+
+Each round looks HORIZON ahead. A cut still off by then counts as "at least that long", and an answer later than that
+means the same thing. A round pays nothing until it closes, one quiet hour after its horizon: before that, the short
+cuts have ended and the long ones haven't, which would favour whoever guesses short (or, scored the other way, long).
+The recording is always read as it stood at closing, so it doesn't matter when a validator does the sums.
 """
 import datetime as dt
 from statistics import median
 
-from .timeline import MIN_CUSTOMERS
+from .timeline import MAX_GAP, MIN_CUSTOMERS, OPEN, QUIET
 
-CAP = 360.0        # minutes; one freak cut can't decide a round
+HORIZON = dt.timedelta(hours=8)
+SETTLING = QUIET + MAX_GAP
 MISSING = -60.0    # an unanswered cut costs this, so skipping a hard one never beats copying the reference
 SAME = 2.0         # minutes; typical difference below this and two miners count as one
 
@@ -17,52 +23,66 @@ def _minutes(a, b):
     return (a - b).total_seconds() / 60
 
 
+def _time(round_, name):
+    return dt.datetime.fromisoformat(round_[name])
+
+
 def outcomes(round_, recording):
-    """What each cut on the list came to, judged only from the recording."""
+    """What each cut on the list came to. `recording` must be cut off at the round's closing time."""
+    lock, horizon, closes = (_time(round_, k) for k in ("locks_at", "horizon_at", "closes_at"))
+    if recording.until is None or recording.until > closes:
+        raise ValueError("read the recording as it stood when the round closed")
+    closed = recording.last_pass and recording.last_pass >= closes - MAX_GAP
     out = {}
-    lock = dt.datetime.fromisoformat(round_["locks_at"])
     for cut_id in round_["cuts"]:
+        void = lambda why: {"status": "void", "why": why}
         if cut_id not in recording.cuts:
-            out[cut_id] = {"status": "void", "why": "not in this recording"}
+            out[cut_id] = void("not in this recording")
             continue
-        o = recording.outcome(cut_id)
-        status, why = o.status, o.why
-        if status == "settled" and o.ended <= lock:
-            status, why = "void", "it had already ended when answers locked"
-        elif status == "settled" and recording.biggest(cut_id) < MIN_CUSTOMERS:
-            status, why = "void", f"the network never counted {MIN_CUSTOMERS} customers off"
-        out[cut_id] = {"status": status, "why": why}
-        if status == "settled":
-            out[cut_id]["ended"] = o.ended.isoformat()
+        cut, o = recording.cuts[cut_id], recording.outcome(cut_id)
+        if o.status == "void":
+            out[cut_id] = void(o.why)
+        elif o.status == "settled" and o.ended <= lock:
+            out[cut_id] = void("it had already ended when answers locked")
+        elif o.status == "open" and not closed:
+            out[cut_id] = {"status": "open", "why": o.why}
+        elif o.status == "open" and cut.versions[-1].state != OPEN and cut.versions[-1].ended <= horizon:
+            out[cut_id] = void("restored, but not settled when the round closed")
+        elif recording.biggest(cut_id) < MIN_CUSTOMERS:
+            out[cut_id] = void(f"the network never counted {MIN_CUSTOMERS} customers off")
+        elif o.status == "settled" and o.ended <= horizon:
+            out[cut_id] = {"status": "ended", "why": "", "ended": o.ended.isoformat()}
+        elif not any(horizon <= p <= horizon + MAX_GAP for p in recording.passes[cut.network]):
+            out[cut_id] = void("we weren't recording at the horizon") if closed else {"status": "open", "why": ""}
+        else:
+            out[cut_id] = {"status": "outlasted", "why": "still off at the horizon", "ended": horizon.isoformat()}
     return out
 
 
-def _loss(answer, outcome, now):
-    """Minutes of error. For a cut that is still off we only know the answer is wrong by at least this much."""
-    if outcome["status"] == "settled":
-        return min(abs(_minutes(answer, dt.datetime.fromisoformat(outcome["ended"]))), CAP)
-    return min(max(_minutes(now, answer), 0.0), CAP)
+def gains(round_, answers, outcome):
+    """{hotkey: {cut: minutes closer than the reference}} over every cut that counts."""
+    lock, horizon = _time(round_, "locks_at"), _time(round_, "horizon_at")
 
+    def error(answer, end):
+        return abs(_minutes(min(max(answer, lock), horizon), end))
 
-def gains(round_, answers, outcome, now):
-    """{hotkey: {cut: minutes closer than the reference}} over every cut that isn't void."""
-    out = {}
-    for hotkey in round_["miners"]:
-        given = answers.get(hotkey, {})
-        out[hotkey] = {}
-        for cut_id, info in round_["cuts"].items():
-            if outcome[cut_id]["status"] == "void":
-                continue
-            if cut_id not in given:
-                out[hotkey][cut_id] = MISSING
-                continue
-            reference = dt.datetime.fromisoformat(info["reference"])
-            out[hotkey][cut_id] = round(_loss(reference, outcome[cut_id], now) - _loss(given[cut_id], outcome[cut_id], now), 3)
+    out = {h: {} for h in round_["miners"]}
+    for cut_id, info in round_["cuts"].items():
+        if "ended" not in outcome[cut_id]:
+            continue
+        end = dt.datetime.fromisoformat(outcome[cut_id]["ended"])
+        reference = error(dt.datetime.fromisoformat(info["reference"]), end)
+        for h in out:
+            given = answers.get(h, {}).get(cut_id)
+            out[h][cut_id] = MISSING if given is None else round(reference - error(given, end), 3)
     return out
 
 
-def groups(hotkeys, answers_by_round):
-    """Sets of miners whose answers are the same but for noise."""
+def groups(hotkeys, rounds):
+    """Sets of miners whose answers are the same but for noise.
+
+    Cuts where both simply repeat the reference are left out: agreeing with a public number isn't copying.
+    """
     parent = {h: h for h in hotkeys}
 
     def root(h):
@@ -72,7 +92,13 @@ def groups(hotkeys, answers_by_round):
 
     for i, a in enumerate(hotkeys):
         for b in hotkeys[i + 1:]:
-            apart = [abs(_minutes(r[a][c], r[b][c])) for r in answers_by_round if a in r and b in r for c in r[a] if c in r[b]]
+            apart = []
+            for round_, answers in rounds:
+                mine, theirs = answers.get(a, {}), answers.get(b, {})
+                for c in mine.keys() & theirs.keys():
+                    reference = dt.datetime.fromisoformat(round_["cuts"][c]["reference"])
+                    if max(abs(_minutes(mine[c], reference)), abs(_minutes(theirs[c], reference))) > SAME:
+                        apart.append(abs(_minutes(mine[c], theirs[c])))
             if apart and median(apart) <= SAME:
                 parent[root(b)] = root(a)
     out = {}
@@ -81,29 +107,35 @@ def groups(hotkeys, answers_by_round):
     return sorted(out.values())
 
 
-def pay(rounds, recording):
-    """rounds: [(round, {hotkey: {cut: time}})]. Returns the full, reproducible scoreboard."""
-    now = recording.last_pass
+def pay(rounds, read):
+    """The full, reproducible scoreboard.
+
+    rounds: [(round, {hotkey: {cut: time}})]. read: a function giving the recording as it stood at a moment.
+    """
     hotkeys = sorted({h for r, _ in rounds for h in r["miners"]})
-    board = {"as_of": now.isoformat(), "rounds": {}, "miners": {}}
-    every = {h: [] for h in hotkeys}
+    board = {"rounds": {}, "miners": {}}
+    every, paying = {h: [] for h in hotkeys}, []
     for round_, answers in rounds:
-        o = outcomes(round_, recording)
-        g = gains(round_, answers, o, now)
-        board["rounds"][round_["id"]] = {"outcomes": o, "gains": g}
-        for h, by_cut in g.items():
-            every[h] += by_cut.values()
-    alike = groups(hotkeys, [a for _, a in rounds])
+        o = outcomes(round_, read(_time(round_, "closes_at")))
+        closed = all(x["status"] != "open" for x in o.values())
+        g = gains(round_, answers, o)
+        board["rounds"][round_["id"]] = {"closed": closed, "outcomes": o, "gains": g}
+        if closed:
+            paying.append((round_, answers))
+            for h, by_cut in g.items():
+                every[h] += by_cut.values()
+    mean = {h: sum(v) / len(v) if v else 0.0 for h, v in every.items()}
     earned = {}
-    for group in alike:
-        means = [sum(every[h]) / len(every[h]) if every[h] else 0.0 for h in group]
-        for h, m in zip(group, means):
-            earned[h] = max(0.0, sum(means) / len(means)) / len(group)
-            board["miners"][h] = {"minutes_closer": round(m, 3), "same_as": [x for x in group if x != h]}
+    for group in groups(hotkeys, paying):
+        useful = [h for h in group if mean[h] > 0]
+        for h in group:
+            # The group earns what its best member would have earned alone.
+            earned[h] = max(mean[x] for x in useful) / len(useful) if h in useful else 0.0
+            board["miners"][h] = {"minutes_closer": round(mean[h], 3), "same_as": [x for x in group if x != h]}
     total = sum(earned.values())
     for h in hotkeys:
         board["miners"][h]["share"] = round(earned[h] / total, 6) if total else 0.0
     statuses = [o["status"] for r in board["rounds"].values() for o in r["outcomes"].values()]
-    board["final"] = "open" not in statuses
-    board["counts"] = {s: statuses.count(s) for s in ("settled", "open", "void")}
+    board["counts"] = {s: statuses.count(s) for s in ("ended", "outlasted", "open", "void")}
+    board["closed_rounds"] = len(paying)
     return board

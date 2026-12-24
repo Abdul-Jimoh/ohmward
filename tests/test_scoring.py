@@ -8,12 +8,12 @@ from ohmward import forecast, rounds, scoring
 
 @pytest.fixture
 def day(feed):
-    """Three cuts open at minute 30. A ends at 100, B at 400, C is still off when the recording stops."""
+    """Three cuts open at minute 30. A ends at 100, B at 400, C outlasts the horizon at 512."""
     for id, estimate in (("A", 240), ("B", 200), ("C", 200)):
         feed.see(0, ukpn(id, estimate=estimate))
     feed.see(102, ukpn("A", "Restored", estimate=240, restored=100))
     feed.see(402, ukpn("B", "Restored", estimate=200, restored=400))
-    feed.passes(0, 600)
+    feed.passes(0, 700)
     return feed
 
 
@@ -30,7 +30,7 @@ def everywhere(minute, cuts="ABC"):
 
 def board(feed, answers):
     r = round_for(feed, list(answers))
-    return scoring.pay([(r, answers)], feed.read())
+    return scoring.pay([(r, answers)], rounds.reader(feed.folder))
 
 
 def test_matching_the_reference_earns_nothing(day):
@@ -43,7 +43,7 @@ def test_gain_is_minutes_closer_than_the_reference(day):
     b = board(day, {"good": {"A": at(110), "B": at(390), "C": at(700)}})
     g = next(iter(b["rounds"].values()))["gains"]["good"]
     assert g["A"] == 100 - 10 and g["B"] == 200 - 10
-    assert g["C"] == scoring.CAP  # still off at 600, so the reference is at least 400 out, which the cap holds at 360
+    assert g["C"] == 512 - 200  # later than the horizon is the right answer for a cut that outlasts it
 
 
 def test_skipping_a_cut_costs_more_than_copying_the_reference(day):
@@ -52,12 +52,53 @@ def test_skipping_a_cut_costs_more_than_copying_the_reference(day):
     assert m["skips"]["minutes_closer"] < m["answers"]["minutes_closer"]
 
 
-def test_a_cut_still_off_stays_in_and_counts_against_short_guesses(day):
-    b = board(day, {"short": everywhere(45), "echo": everywhere(200)})
+def test_nothing_is_paid_until_the_round_closes(feed):
+    """Otherwise guessing late would earn on the cuts that are still off, and guessing short on those that aren't."""
+    feed.see(0, ukpn("A", estimate=240))
+    feed.see(0, ukpn("C", estimate=200))
+    feed.see(102, ukpn("A", "Restored", estimate=240, restored=100))
+    feed.passes(0, 400)
+    b = board(feed, {"late": everywhere(700, "AC"), "short": everywhere(45, "AC"), "good": {"A": at(100), "C": at(700)}})
+    assert b["closed_rounds"] == 0 and all(m["share"] == 0 for m in b["miners"].values())
+
+
+def test_always_late_and_always_soon_lose_to_an_honest_miner(day):
+    m = board(day, {"late": everywhere(700), "soon": everywhere(45), "good": {"A": at(120), "B": at(350), "C": at(500)}})["miners"]
+    assert m["good"]["share"] > max(m["late"]["share"], m["soon"]["share"])
+
+
+def test_a_cut_that_outlasts_the_horizon_counts_against_short_guesses(day):
+    b = board(day, {"short": everywhere(45)})
     r = next(iter(b["rounds"].values()))
-    assert r["outcomes"]["C"]["status"] == "open" and not b["final"]
-    assert r["gains"]["short"]["C"] <= 0
-    assert b["miners"]["short"]["share"] == 0
+    assert r["outcomes"]["C"]["status"] == "outlasted" and r["gains"]["short"]["C"] < 0
+
+
+def test_the_sums_dont_depend_on_when_they_are_done(day):
+    answers = {"a": everywhere(300), "b": everywhere(90)}
+    before = board(day, answers)
+    day.see(705, ukpn("A"))  # reopened long after the round closed
+    day.see(706, ukpn("C", "Restored", restored=704))
+    day.passes(703, 1500)
+    assert board(day, answers) == before
+
+
+def test_not_recording_at_the_horizon_voids_what_we_cant_know(feed):
+    feed.see(0, ukpn("C", estimate=200))
+    feed.passes(0, 480)
+    feed.passes(550, 700)
+    r = next(iter(board(feed, {"m": everywhere(300, "C")})["rounds"].values()))
+    assert r["outcomes"]["C"]["status"] == "void"
+
+
+def test_answering_only_easy_cuts_takes_nothing_from_the_miner_who_answered_all(day):
+    good = {"A": at(110), "B": at(200), "C": at(210)}
+    m = board(day, {"good": good, "easy": {"C": at(210)}})["miners"]
+    assert m["easy"]["share"] == 0 and m["good"]["share"] == 1.0
+
+
+def test_agreeing_with_the_public_reference_isnt_copying(day):
+    m = board(day, {"a": {"A": at(110), "B": at(200), "C": at(200)}, "b": {"A": at(200), "B": at(390), "C": at(200)}})["miners"]
+    assert m["a"]["same_as"] == m["b"]["same_as"] == []
 
 
 def test_identical_miners_share_one_payment(day):
@@ -76,9 +117,9 @@ def test_tiny_cuts_and_cuts_that_ended_before_the_lock_dont_count(feed):
     feed.see(0, ukpn("LATE"))
     feed.see(90, ukpn("TINY", "Restored", restored=88, customers=0))
     feed.see(33, ukpn("LATE", "Restored", restored=29))
-    feed.passes(0, 200)
+    feed.passes(0, 700)
     r = round_for(feed, ["m"])
-    o = scoring.outcomes(r, feed.read())
+    o = scoring.outcomes(r, feed.read(until=587))
     assert o["TINY"]["status"] == "void" and "customers" in o["TINY"]["why"]
     assert o["LATE"]["status"] == "void" and "already ended" in o["LATE"]["why"]
 
@@ -86,7 +127,8 @@ def test_tiny_cuts_and_cuts_that_ended_before_the_lock_dont_count(feed):
 def test_two_validators_with_one_recording_agree(day):
     answers = {"a": everywhere(150), "b": everywhere(300), "c": {}}
     r = round_for(day, list(answers))
-    assert scoring.pay([(r, answers)], day.read()) == scoring.pay([(r, dict(reversed(answers.items())))], day.read())
+    one, two = rounds.reader(day.folder), rounds.reader(day.folder)
+    assert scoring.pay([(r, answers)], one) == scoring.pay([(r, dict(reversed(answers.items())))], two)
 
 
 def test_sealed_answers_are_tied_to_their_round_and_miner(day):
