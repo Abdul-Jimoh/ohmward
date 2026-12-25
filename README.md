@@ -38,7 +38,7 @@ The same question comes up for anyone who might send a generator: cold stores, s
 1. **Record.** A recorder reads three UK power-cut feeds every three minutes and keeps every version.
 2. **Ask.** The validator publishes every cut that is off now, with a *reference forecast* beside each: the company's estimate moved by its usual error. (This turned out to be a weak yardstick: see [Results so far](#results-so-far).)
 3. **Seal.** Each miner has 90 seconds to answer for the whole list. Answers are encrypted until a set time against [drand](https://drand.love), a public clock nobody controls, and each one's fingerprint goes on chain. Until then nobody else can read them, not even the validator.
-4. **Settle.** Eight hours later the round closes, and the companies' records say when each cut ended.
+4. **Settle.** Forecasts look eight hours ahead. The round closes 75 minutes after that, once restored cuts have had time to reopen, and the companies' records say when each cut ended.
 5. **Pay.** *You are paid for the minutes of error you take off the reference forecast, averaged over every cut on the list, and miners who give the same answers share one payment.*
 
 ### What stops cheating
@@ -48,9 +48,9 @@ The same question comes up for anyone who might send a generator: cold stores, s
 | Repeat the reference | Earns nothing |
 | Answer only the easy cuts | Each blank costs 60 minutes, so it is worse than repeating the reference |
 | Copy another miner | Their answer is sealed until the round has locked, and a sealed answer names its miner and round |
-| Run the same model under many names | Answers within 2 minutes of each other share one payment |
+| Run the same model under many names | Answers that typically score within 2 minutes of each other share one payment. **Not solved:** moving each name's answers by 3 minutes gets round it |
 | Always say "soon" or "late" | A round pays only once it closes, so long cuts can't be left out. With today's reference this is not enough: see [Results so far](#results-so-far) |
-| Phone in a fake fault | Cuts where the company never counts 3 customers off don't count |
+| Phone in a fake fault | Cuts with fewer than 3 customers don't count. **Not solved:** we include customers the company only predicts are off, and at Northern Powergrid one call can predict dozens |
 | Edit an answer after the lock | It no longer matches its fingerprint on chain |
 
 ### When is a cut over?
@@ -77,7 +77,7 @@ One replayed round, opened at 22:18 UTC on 24 December, looking 8 hours ahead. 2
 - **Bad sign:** in shorter rounds (`--horizon 240 --every 30`: 9 overlapping rounds, 23 cuts), always answering "late" earned 27.6% of the pay. A better reference should remove that too.
 - **The copy** splits one payment with the miner it copied, as intended.
 
-**Live rounds:** two are sealed, on 20 and 21 cuts that were off at the time. They close at 09:34 and 12:34 UTC on 25 December. Nothing is scored before then.
+**Live rounds:** two are sealed, on 20 and 21 cuts that were off at the time. They close at 09:34 and 12:35 UTC on 25 December. Nothing is scored before then.
 
 ## Check our live rounds
 
@@ -115,8 +115,8 @@ Tests: `.venv/bin/python -m pytest -q` after `up` has made the environment. The 
 - No page or app. Everything is in the terminal.
 - The reference forecast is too weak, as described above.
 - The example miner is simple, and the evidence is thin: one quiet holiday night. The test that decides this project, whether a model beats both the reference and the companies' own estimates on three days of unseen cuts, comes next.
-- Different answers from the same owner still earn separately. Someone with many names could guess many ways and be paid for the lucky ones. We plan to attack this next.
-- An hour's wait misses some reopened cuts: of the first 85 we saw restored, one reopened after nearly two hours.
+- One owner can still be paid several times, by nudging one model's answers a few minutes per name or by guessing many different ways. In our review, four names 3 minutes apart were each paid in full. This is the biggest hole after the reference.
+- An hour's wait misses some reopened cuts: of 109 we saw restored, three reopened later than that, after 69, 111 and 195 minutes.
 
 ## Data, credits and reuse
 
