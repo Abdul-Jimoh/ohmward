@@ -1,4 +1,5 @@
 import datetime as dt
+import json
 
 import pytest
 from conftest import at, ukpn
@@ -150,6 +151,11 @@ def test_the_forecasts_never_say_an_open_cut_already_ended(day):
         assert all(t >= at(44) for t in guesses.values())
 
 
+def test_a_round_that_would_open_before_it_locks_is_never_made(day):
+    with pytest.raises(ValueError):
+        rounds.make(day.read(until=30), at(30), ["m"], dt.timedelta(seconds=90), dt.timedelta(seconds=60))
+
+
 def test_answers_that_score_the_same_share_even_if_they_look_different(day):
     """Past the horizon every answer means the same, so spreading names out there must not multiply the pay."""
     m = board(day, {"late1": everywhere(600), "late2": everywhere(700), "late3": everywhere(900)})["miners"]
@@ -165,6 +171,15 @@ def test_differing_only_on_cuts_that_dont_count_is_still_the_same_answer(feed):
     two = {"A": at(110), "B": at(300), "C": at(300), "D": at(300)}
     m = board(feed, {"one": one, "two": two})["miners"]
     assert m["one"]["same_as"] == ["two"] and m["one"]["share"] == 0.5
+
+
+@pytest.mark.parametrize("text", ["20261225T120000Z", "2026-12-25", "2026-12-25T12:00:00.5+00:00", "2026-13-25T12:00:00+00:00", 7, None])
+def test_a_time_written_any_other_way_is_a_blank(day, text):
+    r = round_for(day, ["m"])
+    x = json.loads(rounds.payload(r, "m", everywhere(110)))
+    x["answers"]["A"] = text
+    given, why = rounds.read_payload(r, "m", json.dumps(x))
+    assert why is None and set(given) == {"B", "C"}
 
 
 def test_a_mostly_blank_miner_doesnt_tie_two_different_miners_together(day):

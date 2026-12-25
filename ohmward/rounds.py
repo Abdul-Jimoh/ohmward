@@ -2,16 +2,20 @@
 
 A round is a folder holding round.json (what every miner was sent), sealed.json (what each miner sent back, still
 encrypted) and, once the seal's time has passed, answers.json. The seal is timelock encryption against the public
-drand beacon: nobody, the miner and validator included, can open an answer before reveal_at.
+drand beacon: nobody, the validator included, can open an answer before reveal_at.
 """
 import datetime as dt
 import functools
 import hashlib
 import json
 import pathlib
+import re
 
 from . import forecast, scoring
 from .timeline import UTC, Recording
+
+# The one way to write a time in an answer. Python versions differ in what else they read, and validators must agree.
+TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{6})?\+00:00", re.ASCII)
 
 
 def iso(t):
@@ -20,6 +24,8 @@ def iso(t):
 
 def make(recording, moment, miners, lock_after, reveal_after, horizon=scoring.HORIZON):
     """The list every miner answers: all open cuts on networks that publish an end, with the reference beside each."""
+    if reveal_after < lock_after:
+        raise ValueError("answers would open before the round locks")
     reference = forecast.reference(recording, moment)
     cuts = {}
     for cut in sorted(recording.open_at(moment), key=lambda c: c.id):
@@ -60,10 +66,10 @@ def read_payload(round_, hotkey, text):
     out = {}
     for cut_id, text in given:
         try:
-            t = dt.datetime.fromisoformat(text)
+            t = dt.datetime.fromisoformat(text) if TIME.fullmatch(text) else None
         except (ValueError, TypeError):
             continue
-        if cut_id in round_["cuts"] and t.tzinfo:
+        if cut_id in round_["cuts"] and t:
             out[cut_id] = t
     return out, None
 
