@@ -42,12 +42,12 @@ scripts/local.sh down
 |---|---|
 | Repeating the reference earns nothing | `tests/test_scoring.py::test_matching_the_reference_earns_nothing` |
 | Skipping cuts is worse than repeating the reference | `::test_skipping_a_cut_costs_more_than_copying_the_reference` |
-| Same answers share one payment | `::test_identical_miners_share_one_payment` |
+| Same answers share one payment, compared as they are scored | `::test_identical_miners_share_one_payment`, `::test_answers_that_score_the_same_share_even_if_they_look_different` |
 | Nothing is paid until a round closes | `::test_nothing_is_paid_until_the_round_closes` |
 | It doesn't matter when a validator does the sums, and two agree | `::test_the_sums_dont_depend_on_when_they_are_done`, `::test_two_validators_with_one_recording_agree` |
 | Tiny cuts, and cuts already over at the lock, don't count | `::test_tiny_cuts_and_cuts_that_ended_before_the_lock_dont_count` |
 | A recording gap is never read as a restoration | `tests/test_timeline.py`, the three `gap` tests |
-| Late, altered, mistimed or junk answers are refused | `tests/test_exchange.py` |
+| Late, altered, mistimed or junk answers are refused, and none of them can end the round | `tests/test_exchange.py` |
 | Nobody can open an answer early | `tests/test_exchange.py::test_a_sealed_answer_is_accepted_and_nobody_can_open_it_early` |
 | The live rounds' scores | `python3 -m ohmward.validator score --recording data/sample` |
 | How far off the networks' estimates are | `python3 -m ohmward.measure` |
@@ -59,6 +59,7 @@ scripts/local.sh down
 - Local chain only. `sealed.json` records the block each fingerprint was in, but those chains ran on the author's machine (the two rounds were on two different local chains, and the first is gone), so it is not independent proof of time.
 - One validator has run. Agreement between two is tested on the scoring function, not on a network.
 - `//Name` keys are public development keys. `chain.refuse_dev_key` stops them being used off a local chain.
-- Many identities with deliberately different guesses are not defended against yet.
+- One owner can be paid several times: the same model shifted 3 minutes per name isn't grouped, nor are deliberately different guesses.
+- The 3-customer minimum counts customers the network only predicts are off (`timeline.py`, `_npg`), so one call can be enough at Northern Powergrid.
 - In `test_exchange.py` the chain is faked; signatures and sealing are real. The real path is `scripts/local.sh`.
 - `data/rounds/*/answers.json` is a convenience copy. Delete it and `score` decrypts `sealed.json` again (needs the SDK and internet access).
