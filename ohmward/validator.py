@@ -16,19 +16,31 @@ from .timeline import UTC, Recording
 BURN_UID = 0  # the subnet owner's slot. Weight sent there is the network's way of paying nobody.
 
 
-async def _ask(http, validator, miner, round_, folder_body):
+MOST = 1_000_000  # bytes read from one miner
+
+
+async def _ask(http, validator, miner, body, seconds):
+    """One miner's sealed answer. Whatever the miner sends, or doesn't, the round goes on for everyone else."""
+    try:
+        return await asyncio.wait_for(_reply(http, validator, miner, body), seconds)
+    except Exception as x:
+        return {"sealed": None, "why": f"no answer: {type(x).__name__}"}
+
+
+async def _reply(http, validator, miner, body):
     import bittensor as bt
-    import httpx
 
     from . import chain
     axon = miner.axon.replace(chain.HERE + ":", "127.0.0.1:")
-    headers = bt.http_auth.sign(validator, method="POST", path="/round", body=folder_body, receiver_ss58=miner.hotkey)
-    try:
-        r = await http.post(f"http://{axon}/round", content=folder_body, headers=headers)
+    headers = bt.http_auth.sign(validator, method="POST", path="/round", body=body, receiver_ss58=miner.hotkey)
+    async with http.stream("POST", f"http://{axon}/round", content=body, headers=headers) as r:
         r.raise_for_status()
-        return {"sealed": r.json()["sealed"], "received_at": rounds.iso(dt.datetime.now(UTC))}
-    except (httpx.HTTPError, ValueError, KeyError) as x:
-        return {"sealed": None, "why": f"no answer: {type(x).__name__}"}
+        got = b""
+        async for part in r.aiter_bytes():
+            got += part
+            if len(got) > MOST:
+                raise ValueError("reply too long")
+    return {"sealed": json.loads(got)["sealed"], "received_at": rounds.iso(dt.datetime.now(UTC))}
 
 
 async def _check(client, netuid, round_, hotkey, answer):
@@ -73,7 +85,7 @@ async def open_round(a):
         print(f"round {round_['id']}: {len(round_['cuts'])} open cuts, {len(miners)} miners")
         body = rounds.body(round_)
         async with httpx.AsyncClient(timeout=a.lock) as http:
-            got = await asyncio.gather(*(_ask(http, validator, m, round_, body) for m in miners.values()))
+            got = await asyncio.gather(*(_ask(http, validator, m, body, a.lock) for m in miners.values()))
         sealed = {h: await _check(client, a.netuid, round_, h, g) for h, g in zip(miners, got)}
         rounds.write(folder / "sealed.json", sealed)
         for h, s in sealed.items():

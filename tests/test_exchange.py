@@ -5,6 +5,7 @@ import json
 from types import SimpleNamespace
 
 import bittensor as bt
+import httpx
 import pytest
 from bittensor import timelock
 from conftest import at, ukpn
@@ -119,3 +120,28 @@ def test_development_keys_are_refused_off_the_local_chain():
     with pytest.raises(SystemExit):
         chain.refuse_dev_key("//Alice", "test")
     chain.refuse_dev_key("//Alice", "ws://127.0.0.1:9944")
+
+
+def reply(handler, seconds=5):
+    """What the validator makes of one miner's raw reply."""
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            miner_ = SimpleNamespace(axon="127.0.0.2:8101", hotkey=MINER.ss58_address)
+            return await validator._ask(http, VALIDATOR, miner_, b"{}", seconds)
+    return asyncio.run(go())
+
+
+@pytest.mark.parametrize("raw", [b"[]", b"7", b"null", b'"x"', b"{}", b"not json", b"\xff", b"[" * 100_000, b" " * 2_000_000])
+def test_no_reply_from_one_miner_can_end_the_round(raw):
+    out = reply(lambda _: httpx.Response(200, content=raw))
+    assert out["sealed"] is None and out["why"].startswith("no answer")
+
+
+def test_a_miner_that_stalls_is_left_behind():
+    async def slow(_):
+        await asyncio.sleep(30)
+    assert reply(slow, seconds=0.1)["why"] == "no answer: TimeoutError"
+
+
+def test_a_good_reply_is_kept():
+    assert reply(lambda _: httpx.Response(200, json={"sealed": "ab"}))["sealed"] == "ab"
