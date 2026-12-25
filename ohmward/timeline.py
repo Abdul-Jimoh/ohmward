@@ -16,6 +16,7 @@ import datetime as dt
 import gzip
 import json
 import pathlib
+import re
 from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
 
@@ -32,7 +33,8 @@ def when(text):
     """A published time as UTC. The networks that leave the zone out write UK local time."""
     if not text:
         return None
-    t = dt.datetime.fromisoformat(text)
+    # Python 3.10 only reads fractions of 3 or 6 digits; the feeds send any number.
+    t = dt.datetime.fromisoformat(re.sub(r"\.(\d+)", lambda m: "." + m[1][:6].ljust(6, "0"), text).replace("Z", "+00:00"))
     return (t if t.tzinfo else t.replace(tzinfo=LONDON)).astimezone(UTC)
 
 

@@ -93,3 +93,10 @@ def test_a_half_written_line_is_skipped(feed):
         f.write('{"seen": "2026-12')
     feed.passes(0, 3)
     assert len(feed.read().cuts) == 1
+
+
+def test_times_with_any_number_of_decimals_are_read():
+    from ohmward.timeline import when
+    assert when("2026-12-24T13:13:11.75").microsecond == 750_000  # Python 3.10 can't read this by itself
+    assert when("2026-12-24T13:13:11.7512345+00:00").microsecond == 751_234
+    assert when("2026-12-24T13:13:11Z").utcoffset().total_seconds() == 0
