@@ -61,7 +61,7 @@ def main():
         raise SystemExit("the recording is too short to replay")
     c = board["counts"]
     distinct = {k for r in board["rounds"].values() for k, o in r["outcomes"].items() if "ended" in o}
-    print(f"{len(done)} rounds on recorded cuts, {done[0][0]['opened_at'][:16]} to {done[-1][0]['opened_at'][:16]} UTC")
+    print(f"{len(done)} round{'s' * (len(done) != 1)} on recorded cuts, opened {done[0][0]['opened_at'][:16]} to {done[-1][0]['opened_at'][:16]} UTC")
     print(f"each miner was asked {sum(c.values())} times about {len(distinct)} different cuts that count: "
           f"{c['ended']} ended in time, {c['outlasted']} outlasted the horizon, {c['void']} don't count\n")
     print(f"{'miner':<18}{'minutes closer than the reference':>34}{'share of pay':>15}")
