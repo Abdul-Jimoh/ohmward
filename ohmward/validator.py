@@ -83,12 +83,12 @@ async def open_round(a):
 
 def score(a):
     """Open what can be opened and work out the scoreboard. Needs only the rounds and the recording."""
-    from bittensor import timelock
     loaded = []
     for folder in sorted(pathlib.Path(a.rounds).iterdir()):
         if not (folder / "sealed.json").exists():
             continue
         if not (folder / "answers.json").exists():
+            from bittensor import timelock  # only opening a seal needs the SDK
             try:
                 rounds.open_sealed(folder)
             except timelock.TimelockNotReady:
