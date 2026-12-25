@@ -23,7 +23,7 @@ A phone mast loses mains power. Someone has to decide, now, whether to send a ge
 
 An AT&T patent on this exact decision gives an example: sending a portable generator costs $1,300 on average, and about 40% of trips are wasted because the power is back before the crew arrives ([US 12,323,827](https://patents.google.com/patent/US12323827B2/en)). Those are American figures from one company. We don't have UK ones.
 
-We measured the estimates ourselves. On the night of 24 December we recorded two UK networks for ten and a half hours. Twenty cuts ended with an estimate on show; 18 ended before it. The typical miss was 75 minutes.
+We measured the estimates ourselves. From the evening of 24 December we recorded two UK networks for 15 hours. 28 cuts ended with an estimate on show; 24 ended before it. The typical miss was 87 minutes.
 
 The same question comes up for anyone who might send a generator: cold stores, shops, hire firms. We haven't interviewed any of them yet, so who buys first is still open.
 
@@ -59,25 +59,44 @@ UK Power Networks publishes a restoration time. Northern Powergrid changes a sta
 
 ## Results so far
 
-**The main finding is a fault in our own yardstick.** On our data the reference forecast is worse than the estimate the power company already publishes, so today a miner could repeat that public estimate and be paid. We learn the "usual error" from cuts that have ended, then apply it to cuts that are still running, and those tend to run longer. The reference says "back in 15 minutes" far too often. It has to be fixed before anything goes to testnet.
+### Two live rounds
 
-One replayed round, opened at 22:18 UTC on 24 December, looking 8 hours ahead. 20 cuts were listed and 11 count:
+We sealed two rounds on cuts that were off at the time, then waited more than nine hours for each to close. 41 cuts were listed. 20 count: 15 ended within eight hours and 5 were still off. The other 21 were too small, had already ended, or could not be settled.
+
+| Miner | Round 1 (9 cuts) | Round 2 (11 cuts) | Both | Share of pay |
+|---|---|---|---|---|
+| Example miner | -32.8 | 85.2 | 32.1 | 50% |
+| A copy of the example miner | -33.1 | 85.4 | 32.1 | 50% |
+| The reference | 0.0 | 0.0 | 0.0 | 0% |
+
+*Average minutes closer than the reference, per cut.*
+
+The example miner lost the first round and won the second. The copy had to split one payment with it, as intended, and the local chain revealed those weights.
+
+**This doesn't show the example miner is good.**
+- All of its gain came from the five cuts that lasted beyond eight hours. On the other 15 it did worse than the reference.
+- 15 of the 20 came with a company estimate. On those, the company's estimate was off by 153 minutes on average, the reference by 153, and the example miner by 154. It added nothing.
+- Our recorder lost its internet for 24 minutes just as round 1 needed a reading, which threw out three cuts. Two of them were still off before and after the gap. Counting those two would turn round 1 from -32.8 to +20.9. We kept the published rule.
+
+### Replayed rounds
+
+The same rule, run over the recording: 6 overlapping rounds, 24 different cuts that count.
 
 | Miner | Minutes closer than the reference | Share of pay |
 |---|---|---|
-| The company's estimate, unchanged | 37.7 | 38.2% |
-| Example miner | 61.0 | 30.9% |
-| A copy of the example miner | 60.7 | 30.9% |
+| Example miner | 42.2 | 43.1% |
+| A copy of the example miner | 42.1 | 43.1% |
+| The company's estimate, unchanged | 6.7 | 13.7% |
 | The reference | 0.0 | 0% |
-| Always "soon" | -12.3 | 0% |
-| Only the easy cuts | -13.6 | 0% |
-| Always "late" | -66.9 | 0% |
+| Only the easy cuts | -23.8 | 0% |
+| Always "late" | -31.4 | 0% |
+| Always "soon" | -33.1 | 0% |
 
-- **Good sign:** the example miner also beat the company's own estimate, by about 23 minutes a cut. That is 11 cuts on one night, far too few to rely on.
-- **Bad sign:** in shorter rounds (`--horizon 240 --every 30`: 9 overlapping rounds, 23 cuts), always answering "late" earned 27.6% of the pay. A better reference should remove that too.
-- **The copy** splits one payment with the miner it copied, as intended.
+**The main finding is a fault in our own yardstick: the reference is too weak.**
+- Repeating the power company's public estimate earns pay here.
+- In shorter rounds (`--horizon 240 --every 30`: 19 rounds, 32 cuts), always answering "late" came top, with 44.4% of the pay.
 
-**Live rounds:** two are sealed, on 20 and 21 cuts that were off at the time. They close at 09:34 and 12:35 UTC on 25 December. Nothing is scored before then.
+We learn the "usual error" from cuts that have ended, then apply it to cuts that are still running, and those tend to run longer. This has to be fixed before anything goes to testnet.
 
 ## Check our live rounds
 
@@ -99,7 +118,7 @@ Needs Docker with 3 GB of memory, and Python 3.10 to 3.14.
 python3 recorder/record.py &     # leave running; a round needs fresh data
 scripts/local.sh up              # local chain, a subnet, three miners
 scripts/local.sh round           # seal a round on cuts that are off right now
-scripts/local.sh score           # score closed rounds, set weights on chain
+scripts/local.sh score           # score closed rounds, set weights on chain (needs a freshly started chain)
 scripts/local.sh pause           # stop the chain, keep its blocks; "up" carries on
 scripts/local.sh down
 ```
@@ -108,15 +127,15 @@ Tests: `.venv/bin/python -m pytest -q` after `up` has made the environment. The 
 
 ## What works and what doesn't
 
-**Works:** recording three networks, following each cut to a settled end, sealed rounds with signed requests, the pay rule, weights on a local chain, replay.
+**Works:** recording three networks, following each cut to a settled end, sealed rounds with signed requests, scoring two live rounds, weights set and revealed on a local chain, replay.
 
 **Not yet:**
 - No testnet subnet, and only one validator has run.
 - No page or app. Everything is in the terminal.
 - The reference forecast is too weak, as described above.
-- The example miner is simple, and the evidence is thin: one quiet holiday night. The test that decides this project, whether a model beats both the reference and the companies' own estimates on three days of unseen cuts, comes next.
+- The example miner is simple, and the evidence is thin: 15 hours over a quiet holiday. The test that decides this project, whether a model beats both the reference and the companies' own estimates on three days of unseen cuts, comes next.
 - One owner can still be paid several times, by nudging one model's answers a few minutes per name or by guessing many different ways. In our review, four names 3 minutes apart were each paid in full. This is the biggest hole after the reference.
-- An hour's wait misses some reopened cuts: of 109 we saw restored, three reopened later than that, after 69, 111 and 195 minutes.
+- An hour's wait misses some reopened cuts: of the first 109 we saw restored, three reopened later than that, after 69, 111 and 195 minutes.
 
 ## Data, credits and reuse
 
