@@ -17,6 +17,7 @@ from PIL import Image, ImageDraw, ImageFont
 W, H, FPS = 3840, 2160, 30
 BACK, PANEL, TEXT, DIM, BAND = "#101418", "#171c22", "#e6e9ec", "#8b949e", "#000000"
 BAND_TOP = 1840
+CREDIT = "Data: Supported by Northern Powergrid Open Data. UK Power Networks live faults, CC BY 4.0."
 MONO, SANS = "/System/Library/Fonts/Menlo.ttc", "/System/Library/Fonts/HelveticaNeue.ttc"
 ROOT = pathlib.Path(__file__).resolve().parent
 OUT = ROOT / "out"
@@ -55,6 +56,8 @@ def frame(scene, typed, shown, caption):
         d.text((200, 170), "$ " + scene["command"][:typed], font=font, fill=TEXT)
         for i, line in enumerate(lines[:shown]):
             d.text((200, 170 + step * (i + 2)), line, font=font, fill=TEXT)
+    if scene.get("data"):  # both licences ask for a credit wherever the data is used
+        d.text((200, BAND_TOP - 160), CREDIT, font=ImageFont.truetype(SANS, 52), fill=DIM)
     d.rectangle((0, BAND_TOP, W, H), fill=BAND)
     font = ImageFont.truetype(SANS, 72)
     parts = wrap(d, caption, font, W - 600)
