@@ -15,7 +15,7 @@ from . import forecast, scoring
 from .timeline import UTC, Recording
 
 # The one way to write a time in an answer. Python versions differ in what else they read, and validators must agree.
-TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{6})?\+00:00", re.ASCII)
+TIME = re.compile(r"\d{4}-\d\d-\d\dT([01]\d|2[0-3]):\d\d:\d\d(\.\d{6})?\+00:00", re.ASCII)
 
 
 def iso(t):

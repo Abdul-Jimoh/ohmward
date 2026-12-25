@@ -173,7 +173,8 @@ def test_differing_only_on_cuts_that_dont_count_is_still_the_same_answer(feed):
     assert m["one"]["same_as"] == ["two"] and m["one"]["share"] == 0.5
 
 
-@pytest.mark.parametrize("text", ["20261225T120000Z", "2026-12-25", "2026-12-25T12:00:00.5+00:00", "2026-13-25T12:00:00+00:00", 7, None])
+@pytest.mark.parametrize("text", ["20261225T120000Z", "2026-12-25", "2026-12-25T12:00:00.5+00:00", "2026-13-25T12:00:00+00:00",
+                                  "2026-12-25T24:00:00+00:00", 7, None])
 def test_a_time_written_any_other_way_is_a_blank(day, text):
     r = round_for(day, ["m"])
     x = json.loads(rounds.payload(r, "m", everywhere(110)))
