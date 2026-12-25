@@ -14,12 +14,17 @@ from .timeline import Recording
 
 
 def cast(round_, recording, moment):
-    """The example miners, and three cheats that should earn nothing extra."""
+    """The example miners, three cheats, and the company's own estimate repeated as it stands.
+
+    The last one is a check on the reference itself: if it earns, the reference is worse than a number anyone can read.
+    """
     reference = {c: dt.datetime.fromisoformat(x["reference"]) for c, x in round_["cuts"].items()}
     simple = {c: t for c, t in forecast.simple_model(recording, moment).items() if c in reference}
     easy = sorted(reference, key=lambda c: reference[c])[:max(1, len(reference) // 3)]
+    shown = {c: recording.cuts[c].at(moment).estimate or t for c, t in reference.items()}
     return {
         "baseline": reference,
+        "company-estimate": shown,
         "simple": simple,
         "copier": {c: t + dt.timedelta(minutes=i % 3 - 1) for i, (c, t) in enumerate(simple.items())},
         "always-soon": {c: moment + forecast.SOONEST for c in reference},
@@ -59,9 +64,9 @@ def main():
     print(f"{len(done)} rounds on recorded cuts, {done[0][0]['opened_at'][:16]} to {done[-1][0]['opened_at'][:16]} UTC")
     print(f"each miner was asked {sum(c.values())} times about {len(distinct)} different cuts that count: "
           f"{c['ended']} ended in time, {c['outlasted']} outlasted the horizon, {c['void']} don't count\n")
-    print(f"{'miner':<16}{'minutes closer than the reference':>34}{'share of pay':>15}")
+    print(f"{'miner':<18}{'minutes closer than the reference':>34}{'share of pay':>15}")
     for h, m in sorted(board["miners"].items(), key=lambda x: (-x[1]["share"], -x[1]["minutes_closer"])):
-        print(f"{h:<16}{m['minutes_closer']:>34.1f}{m['share']:>15.1%}" + (f"   shares with {', '.join(m['same_as'])}" if m["same_as"] else ""))
+        print(f"{h:<18}{m['minutes_closer']:>34.1f}{m['share']:>15.1%}" + (f"   shares with {', '.join(m['same_as'])}" if m["same_as"] else ""))
 
 
 if __name__ == "__main__":
