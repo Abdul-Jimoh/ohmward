@@ -1,6 +1,7 @@
 """The exchange between validator and miner, with real signatures and real sealing. Only the chain is faked."""
 import asyncio
 import datetime as dt
+import gzip
 import json
 from types import SimpleNamespace
 
@@ -131,9 +132,9 @@ def reply(handler, seconds=5):
     return asyncio.run(go())
 
 
-@pytest.mark.parametrize("raw", [b"[]", b"7", b"null", b'"x"', b"{}", b"not json", b"\xff", b"[" * 100_000, b" " * 2_000_000])
+@pytest.mark.parametrize("raw", [b"[]", b"7", b"null", b'"x"', b"{}", b"not json", b"\xff", b"[" * 100_000, b'{"sealed": [[7]]}', b" " * 2_000_000])
 def test_no_reply_from_one_miner_can_end_the_round(raw):
-    out = reply(lambda _: httpx.Response(200, content=raw))
+    out = reply(lambda _: httpx.Response(200, stream=httpx.ByteStream(raw)))
     assert out["sealed"] is None and out["why"].startswith("no answer")
 
 
@@ -144,4 +145,10 @@ def test_a_miner_that_stalls_is_left_behind():
 
 
 def test_a_good_reply_is_kept():
-    assert reply(lambda _: httpx.Response(200, json={"sealed": "ab"}))["sealed"] == "ab"
+    assert reply(lambda _: httpx.Response(200, stream=httpx.ByteStream(b'{"sealed": "ab"}')))["sealed"] == "ab"
+
+
+def test_a_compressed_reply_is_never_unpacked():
+    small = gzip.compress(json.dumps({"sealed": "ab"}).encode())
+    out = reply(lambda _: httpx.Response(200, stream=httpx.ByteStream(small), headers={"content-encoding": "gzip"}))
+    assert out["sealed"] is None

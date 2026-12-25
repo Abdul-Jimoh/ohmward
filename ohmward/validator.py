@@ -33,14 +33,18 @@ async def _reply(http, validator, miner, body):
     from . import chain
     axon = miner.axon.replace(chain.HERE + ":", "127.0.0.1:")
     headers = bt.http_auth.sign(validator, method="POST", path="/round", body=body, receiver_ss58=miner.hotkey)
+    headers = {**headers, "accept-encoding": "identity"}
     async with http.stream("POST", f"http://{axon}/round", content=body, headers=headers) as r:
         r.raise_for_status()
-        got = b""
-        async for part in r.aiter_bytes():
+        got = bytearray()
+        async for part in r.aiter_raw():  # raw: a few compressed bytes could unpack to gigabytes
             got += part
             if len(got) > MOST:
                 raise ValueError("reply too long")
-    return {"sealed": json.loads(got)["sealed"], "received_at": rounds.iso(dt.datetime.now(UTC))}
+    sealed = json.loads(got)["sealed"]
+    if not isinstance(sealed, str):
+        raise ValueError("not text")
+    return {"sealed": sealed, "received_at": rounds.iso(dt.datetime.now(UTC))}
 
 
 async def _check(client, netuid, round_, hotkey, answer):
