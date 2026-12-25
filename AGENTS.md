@@ -54,8 +54,9 @@ scripts/local.sh down
 
 ## Known limits
 
-- The reference forecast is worse than the networks' unshifted estimates on the data so far, so repeating a public estimate earns pay. `python3 -m ohmward.replay` shows it in the `company-estimate` row.
-- With `--horizon 240 --every 30`, `always-late` earns pay for the same reason.
+- A local chain paused for hours falls behind the drand beacon and can't reveal weights for a long time. Run `scripts/local.sh down` and `up` before `score`.
+- The reference forecast is worse than the networks' unshifted estimates in the replay, so repeating a public estimate earns pay. `python3 -m ohmward.replay` shows it in the `company-estimate` row. In the two live rounds the two were level.
+- With `--horizon 240 --every 30`, `always-late` earns the most, for the same reason.
 - Local chain only. `sealed.json` records the block each fingerprint was in, but those chains ran on the author's machine (the two rounds were on two different local chains, and the first is gone), so it is not independent proof of time.
 - One validator has run. Agreement between two is tested on the scoring function, not on a network.
 - `//Name` keys are public development keys. `chain.refuse_dev_key` stops them being used off a local chain.
