@@ -187,3 +187,29 @@ def test_a_mostly_blank_miner_doesnt_tie_two_different_miners_together(day):
     good, late = {"A": at(110), "B": at(390), "C": at(700)}, everywhere(700)
     m = board(day, {"good": good, "late": late, "bridge": {"C": at(700)}})["miners"]
     assert m["good"]["same_as"] == [] and m["late"]["same_as"] == []
+
+
+@pytest.fixture
+def long_day(feed):
+    """Seven cuts. A and B end; five outlast the horizon."""
+    for id in "ABCDEFG":
+        feed.see(0, ukpn(id, estimate=200))
+    feed.see(102, ukpn("A", "Restored", estimate=200, restored=100))
+    feed.see(302, ukpn("B", "Restored", estimate=200, restored=300))
+    feed.passes(0, 700)
+    return feed
+
+
+def test_agreeing_that_cuts_outlast_the_horizon_isnt_copying(long_day):
+    late = everywhere(700, "ABCDEFG")
+    answers = {"good": {**late, "A": at(105), "B": at(280)}, "other": {**late, "A": at(140), "B": at(330)},
+               "late1": late, "late2": everywhere(900, "ABCDEFG")}
+    m = board(long_day, answers)["miners"]
+    assert m["good"]["same_as"] == [] and m["other"]["same_as"] == []
+    assert m["late1"]["same_as"] == ["late2"]
+
+
+def test_a_blank_where_the_other_repeats_the_reference_doesnt_hide_a_copy(day):
+    one = {"A": at(110), "B": at(200), "C": at(200)}
+    m = board(day, {"one": one, "two": {"A": at(110), "B": at(200)}})["miners"]
+    assert m["one"]["same_as"] == ["two"]

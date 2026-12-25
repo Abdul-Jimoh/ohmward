@@ -82,8 +82,11 @@ def groups(hotkeys, rounds):
     """Sets of miners whose answers are the same but for noise. rounds: [(round, answers, outcomes)].
 
     Answers are compared the way they are scored: only on cuts that count, and capped at the lock and the horizon.
-    A blank differs from any answer, so a miner who answered little can't tie together two who disagree.
-    Cuts where both simply repeat the reference are left out: agreeing with a public number isn't copying.
+    Two kinds of agreement say little, because honest miners share them:
+      * both repeat the public reference (a blank beside a repeat is left out too);
+      * both sit at the same cap, such as "still off at the horizon". That decides only when there is nothing else
+        to compare, which is what stops one "always late" answer being paid under many names.
+    Any other blank differs from any answer, so a miner who answered little can't tie together two who disagree.
     """
     parent = {h: h for h in hotkeys}
 
@@ -94,7 +97,7 @@ def groups(hotkeys, rounds):
 
     for i, a in enumerate(hotkeys):
         for b in hotkeys[i + 1:]:
-            apart = []
+            apart, capped = [], 0
             for round_, answers, outcome in rounds:
                 lock, horizon = _time(round_, "locks_at"), _time(round_, "horizon_at")
                 scored = lambda t: min(max(t, lock), horizon)
@@ -102,14 +105,17 @@ def groups(hotkeys, rounds):
                 for c in mine.keys() | theirs.keys():
                     if "ended" not in outcome[c]:
                         continue
-                    if c not in mine or c not in theirs:
-                        apart.append(float("inf"))
-                        continue
-                    x, y = scored(mine[c]), scored(theirs[c])
                     reference = scored(dt.datetime.fromisoformat(round_["cuts"][c]["reference"]))
-                    if max(abs(_minutes(x, reference)), abs(_minutes(y, reference))) > SAME:
-                        apart.append(abs(_minutes(x, y)))
-            if apart and median(apart) <= SAME:
+                    given = [scored(m[c]) for m in (mine, theirs) if c in m]
+                    if all(abs(_minutes(x, reference)) <= SAME for x in given):
+                        continue
+                    if len(given) == 1:
+                        apart.append(float("inf"))
+                    elif given[0] == given[1] and given[0] in (lock, horizon):
+                        capped += 1
+                    else:
+                        apart.append(abs(_minutes(*given)))
+            if median(apart) <= SAME if apart else capped:
                 parent[root(b)] = root(a)
     out = {}
     for h in hotkeys:
