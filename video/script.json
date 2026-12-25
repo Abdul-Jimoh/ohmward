@@ -1,0 +1,22 @@
+[
+ {"command":"scripts/local.sh round","capture":"round.txt","say":[
+  {"text":"The power is out at a phone mast. Do you send a generator, or will it be back before the crew arrives?"},
+  {"text":"Ohmward is a Bittensor subnet that forecasts when a power cut will really end.","voice":"Ohm-ward is a Bit tensor subnet that forecasts when a power cut will really end."}]},
+ {"title":"$1,300 a trip. About 40% wasted.","under":"An American example from AT&T's patent on this decision, US 12,323,827","say":[
+  {"text":"In one example from an AT&T patent, each trip costs 1,300 dollars, and about 40 percent are wasted.","voice":"In one example from an A T and T patent, each trip costs thirteen hundred dollars, and about forty percent are wasted."}]},
+ {"command":"python3 -m ohmward.measure","capture":"measure.txt","say":[
+  {"text":"All they have to go on is the power company's estimate. So we recorded UK power cuts overnight."},
+  {"text":"Of 20 cuts that ended, 18 ended before the estimate. The typical miss was 75 minutes."}]},
+ {"title":"Sealed first. Judged later.","under":"The outcome doesn't exist yet, and the power companies' own records settle it.","say":[
+  {"text":"So we ask miners. Each one forecasts every open cut, and the answers are encrypted before anyone knows what happens."},
+  {"text":"Eight hours later, the power companies' own records decide who was closer."}]},
+ {"command":"scripts/local.sh round","capture":"round.txt","lines_per_second":4,"say":[
+  {"text":"This is a real round on our local chain: 21 cuts that were off at the time, and three miners."},
+  {"text":"Each sealed answer leaves a fingerprint on the chain, so it can't be changed afterwards."}]},
+ {"command":"python3 -m ohmward.replay","capture":"replay.txt","say":[
+  {"text":"Miners are paid for beating a forecast we publish. Here is one recorded round, replayed."},
+  {"text":"Our example miner does well, and the miner that copies it has to share one payment."},
+  {"text":"But look at the top row. Just repeating the company's estimate also earns. Our published forecast is too weak, and we have to fix that next."}]},
+ {"title":"Working today, on one machine","under":"Recording, sealed rounds, scoring and payment on a local chain. Not yet: testnet, a second validator, or proof that a model wins on several days of cuts.","say":[
+  {"text":"Today it records, seals, scores and pays on a local chain. Next come a stronger yardstick, three days of unseen cuts, and testnet."}]}
+]
