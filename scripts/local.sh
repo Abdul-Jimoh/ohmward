@@ -3,7 +3,9 @@
 #   scripts/local.sh up      start the chain, make the subnet, start the miners
 #   scripts/local.sh round   publish the open cuts and collect sealed answers
 #   scripts/local.sh score   score every closed round and set weights
+#   scripts/local.sh pause   stop the miners and the chain but keep the chain's blocks; "up" carries on
 #   scripts/local.sh down    stop the miners and the chain this script started
+# The chain's memory grows as it runs: with 3 GB it was killed after 34 minutes, so pause it between rounds.
 # Needs Docker (3 GB of memory) and python3 3.10 to 3.14. "round" also needs the recorder running: python3 recorder/record.py
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -20,8 +22,11 @@ stop_miners() { if [ -f "$RUN/pids" ]; then xargs kill < "$RUN/pids" 2>/dev/null
 
 case "${1:-}" in
 up)
-  docker ps --format '{{.Names}}' | grep -qx "$NAME" ||
-    { rm -f "$RUN/netuid"; docker rm -f "$NAME" >/dev/null 2>&1 || true; docker run -d --name "$NAME" -p 127.0.0.1:9944:9944 -p 127.0.0.1:9945:9945 "$IMAGE" >/dev/null; }
+  # a paused chain carries on where it was; --no-purge is what makes it keep its blocks
+  docker start "$NAME" >/dev/null 2>&1 || {
+    rm -f "$RUN/netuid"
+    docker run -d --name "$NAME" -p 127.0.0.1:9944:9944 -p 127.0.0.1:9945:9945 "$IMAGE" True --no-purge >/dev/null
+  }
   echo "waiting for the chain"
   for _ in $(seq 60); do
     [ "$(docker inspect -f '{{.State.Running}}' "$NAME")" = true ] || {
@@ -49,8 +54,11 @@ asyncio.run(asyncio.wait_for(go(), 5))' 2>/dev/null && break
   echo "subnet $netuid is up" ;;
 round) "$PY" -m ohmward.validator open --key "$KEY" --netuid "$(cat "$RUN/netuid")" ;;
 score) "$PY" -m ohmward.validator score --key "$KEY" --netuid "$(cat "$RUN/netuid")" ;;
+pause)
+  stop_miners
+  docker stop -t 30 "$NAME" >/dev/null ;;
 down)
   stop_miners
   docker rm -f "$NAME" >/dev/null 2>&1 || true ;;
-*) sed -n '2,8p' "$0"; exit 1 ;;
+*) sed -n '2,10p' "$0"; exit 1 ;;
 esac
