@@ -148,3 +148,26 @@ def test_the_forecasts_never_say_an_open_cut_already_ended(day):
         guesses = model(past, at(30))
         assert set(guesses) == {"A", "B", "C"}
         assert all(t >= at(44) for t in guesses.values())
+
+
+def test_answers_that_score_the_same_share_even_if_they_look_different(day):
+    """Past the horizon every answer means the same, so spreading names out there must not multiply the pay."""
+    m = board(day, {"late1": everywhere(600), "late2": everywhere(700), "late3": everywhere(900)})["miners"]
+    assert m["late1"]["same_as"] == ["late2", "late3"]
+
+
+def test_differing_only_on_cuts_that_dont_count_is_still_the_same_answer(feed):
+    for id in "ABCD":
+        feed.see(0, ukpn(id, estimate=200, customers=1 if id in "BCD" else 40))
+    feed.see(102, ukpn("A", "Restored", estimate=200, restored=100))
+    feed.passes(0, 700)
+    one = {"A": at(110), "B": at(150), "C": at(150), "D": at(150)}
+    two = {"A": at(110), "B": at(300), "C": at(300), "D": at(300)}
+    m = board(feed, {"one": one, "two": two})["miners"]
+    assert m["one"]["same_as"] == ["two"] and m["one"]["share"] == 0.5
+
+
+def test_a_mostly_blank_miner_doesnt_tie_two_different_miners_together(day):
+    good, late = {"A": at(110), "B": at(390), "C": at(700)}, everywhere(700)
+    m = board(day, {"good": good, "late": late, "bridge": {"C": at(700)}})["miners"]
+    assert m["good"]["same_as"] == [] and m["late"]["same_as"] == []

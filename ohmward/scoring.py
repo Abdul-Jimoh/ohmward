@@ -79,8 +79,10 @@ def gains(round_, answers, outcome):
 
 
 def groups(hotkeys, rounds):
-    """Sets of miners whose answers are the same but for noise.
+    """Sets of miners whose answers are the same but for noise. rounds: [(round, answers, outcomes)].
 
+    Answers are compared the way they are scored: only on cuts that count, and capped at the lock and the horizon.
+    A blank differs from any answer, so a miner who answered little can't tie together two who disagree.
     Cuts where both simply repeat the reference are left out: agreeing with a public number isn't copying.
     """
     parent = {h: h for h in hotkeys}
@@ -93,12 +95,20 @@ def groups(hotkeys, rounds):
     for i, a in enumerate(hotkeys):
         for b in hotkeys[i + 1:]:
             apart = []
-            for round_, answers in rounds:
+            for round_, answers, outcome in rounds:
+                lock, horizon = _time(round_, "locks_at"), _time(round_, "horizon_at")
+                scored = lambda t: min(max(t, lock), horizon)
                 mine, theirs = answers.get(a, {}), answers.get(b, {})
-                for c in mine.keys() & theirs.keys():
-                    reference = dt.datetime.fromisoformat(round_["cuts"][c]["reference"])
-                    if max(abs(_minutes(mine[c], reference)), abs(_minutes(theirs[c], reference))) > SAME:
-                        apart.append(abs(_minutes(mine[c], theirs[c])))
+                for c in mine.keys() | theirs.keys():
+                    if "ended" not in outcome[c]:
+                        continue
+                    if c not in mine or c not in theirs:
+                        apart.append(float("inf"))
+                        continue
+                    x, y = scored(mine[c]), scored(theirs[c])
+                    reference = scored(dt.datetime.fromisoformat(round_["cuts"][c]["reference"]))
+                    if max(abs(_minutes(x, reference)), abs(_minutes(y, reference))) > SAME:
+                        apart.append(abs(_minutes(x, y)))
             if apart and median(apart) <= SAME:
                 parent[root(b)] = root(a)
     out = {}
@@ -121,7 +131,7 @@ def pay(rounds, read):
         g = gains(round_, answers, o)
         board["rounds"][round_["id"]] = {"closed": closed, "outcomes": o, "gains": g}
         if closed:
-            paying.append((round_, answers))
+            paying.append((round_, answers, o))
             for h, by_cut in g.items():
                 every[h] += by_cut.values()
     mean = {h: sum(v) / len(v) if v else 0.0 for h, v in every.items()}
