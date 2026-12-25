@@ -37,7 +37,9 @@ def app(model, hotkey, netuid, network, recording_folder, port, ip):
     async def life(_):
         async with bt.Subtensor(network) as client:
             state["client"] = client
-            chain.must(await client.execute(bt.ServeAxon(netuid=netuid, ip=ip, port=port), hotkey), "publishing the address")
+            here = (await client.subnets.metagraph(netuid)).by_hotkey(hotkey.ss58_address)
+            if here is None or here.axon != f"{ip}:{port}":  # the chain limits how often an address may be published
+                chain.must(await client.execute(bt.ServeAxon(netuid=netuid, ip=ip, port=port), hotkey), "publishing the address")
             print(f"{model} miner {hotkey.ss58_address} on port {port}", flush=True)
             yield
 

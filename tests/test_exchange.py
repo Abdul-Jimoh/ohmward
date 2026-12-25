@@ -152,3 +152,20 @@ def test_a_compressed_reply_is_never_unpacked():
     small = gzip.compress(json.dumps({"sealed": "ab"}).encode())
     out = reply(lambda _: httpx.Response(200, stream=httpx.ByteStream(small), headers={"content-encoding": "gzip"}))
     assert out["sealed"] is None
+
+
+def test_a_restarted_miner_doesnt_publish_the_same_address_again(feed, monkeypatch):
+    fake, sent = FakeChain(), []
+
+    async def metagraph(_):
+        return SimpleNamespace(by_hotkey=lambda h: SimpleNamespace(axon="127.0.0.2:8101"))
+
+    async def execute(*x):
+        sent.append(x)
+        return SimpleNamespace(success=True)
+
+    fake.subnets.metagraph, fake.execute = metagraph, execute
+    monkeypatch.setattr(miner.bt, "Subtensor", lambda *_: fake)
+    for port, times in ((8101, 0), (8102, 1)):
+        with TestClient(miner.app("simple", MINER, 2, "local", feed.folder, port, "127.0.0.2")):
+            assert len(sent) == times
