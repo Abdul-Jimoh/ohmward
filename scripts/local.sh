@@ -4,6 +4,7 @@
 #   scripts/local.sh round   publish the open cuts and collect sealed answers
 #   scripts/local.sh score   score every closed round and set weights
 #   scripts/local.sh pause   stop the miners and the chain but keep the chain's blocks; "up" carries on
+#                            (short breaks only: after hours it is far behind drand and can't reveal weights. Use down, then up)
 #   scripts/local.sh down    stop the miners and the chain this script started
 # The chain's memory grows as it runs: with 3 GB it was killed after 34 minutes, so pause it between rounds.
 # Needs Docker (3 GB of memory) and python3 3.10 to 3.14. "round" also needs the recorder running: python3 recorder/record.py

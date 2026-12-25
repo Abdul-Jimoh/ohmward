@@ -27,6 +27,9 @@ async def setup(network):
             chain.must(await client.execute(bt.BurnedRegister(netuid=netuid, hotkey_ss58=hotkey), bank), f"registering {name}")
         chain.must(await client.execute(bt.AddStake(hotkey_ss58=chain.key(VALIDATOR).ss58_address, netuid=netuid,
                                                     amount_tao=1000, slippage_protection=False), bank), "staking")
+        ready = await client.block() + 100  # the chain refuses a new validator's weights for this many blocks
+        while await client.block() < ready:
+            await asyncio.sleep(1)
         return netuid
 
 
