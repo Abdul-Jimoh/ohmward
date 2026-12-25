@@ -74,11 +74,11 @@ def main():
     ap.add_argument("--network", default="local")
     ap.add_argument("--recording", default="data/raw")
     ap.add_argument("--port", type=int, default=8101)
-    ap.add_argument("--ip", default="127.0.0.1", help="the address validators should call")
+    ap.add_argument("--ip", default=chain.HERE, help="the address validators should call; leave out on a local chain")
     a = ap.parse_args()
     chain.refuse_dev_key(a.key, a.network)
     api = app(a.model, chain.key(a.key), a.netuid, a.network, a.recording, a.port, a.ip)
-    uvicorn.run(api, host="127.0.0.1" if a.ip == "127.0.0.1" else "0.0.0.0", port=a.port, log_level="warning")
+    uvicorn.run(api, host="127.0.0.1" if a.ip == chain.HERE else "0.0.0.0", port=a.port, log_level="warning")
 
 
 if __name__ == "__main__":

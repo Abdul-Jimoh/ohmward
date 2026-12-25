@@ -4,6 +4,8 @@ import hashlib
 import bittensor as bt
 from bittensor.keyfiles import Keypair
 
+HERE = "127.0.0.2"  # the chain refuses 127.0.0.1 as a miner's address, so local miners publish this in its place
+
 
 def key(name):
     """//Name is a public development key, for local chains only. wallet/hotkey loads that hotkey from disk."""

@@ -19,9 +19,12 @@ BURN_UID = 0  # the subnet owner's slot. Weight sent there is the network's way 
 async def _ask(http, validator, miner, round_, folder_body):
     import bittensor as bt
     import httpx
+
+    from . import chain
+    axon = miner.axon.replace(chain.HERE + ":", "127.0.0.1:")
     headers = bt.http_auth.sign(validator, method="POST", path="/round", body=folder_body, receiver_ss58=miner.hotkey)
     try:
-        r = await http.post(f"http://{miner.axon}/round", content=folder_body, headers=headers)
+        r = await http.post(f"http://{axon}/round", content=folder_body, headers=headers)
         r.raise_for_status()
         return {"sealed": r.json()["sealed"], "received_at": rounds.iso(dt.datetime.now(UTC))}
     except (httpx.HTTPError, ValueError, KeyError) as x:
