@@ -1,22 +1,10 @@
 [
- {"command":"scripts/local.sh round","capture":"round.txt","data":true,"say":[
-  {"text":"The power is out at a phone mast. Do you send a generator, or will it be back before the crew arrives?"},
-  {"text":"Ohmward is a Bittensor subnet that forecasts when a power cut will really end.","voice":"Ohm-ward is a Bit tensor subnet that forecasts when a power cut will really end."}]},
- {"title":"$1,300 a trip. About 40% wasted.","under":"An American example from AT&T's patent on this decision, US 12,323,827","say":[
-  {"text":"In one example from an AT&T patent, each trip costs 1,300 dollars, and about 40 percent are wasted.","voice":"In one example from an A T and T patent, each trip costs thirteen hundred dollars, and about forty percent are wasted."}]},
- {"command":"python3 -m ohmward.measure","capture":"measure.txt","data":true,"say":[
-  {"text":"All they have to go on is the power company's estimate. So we recorded UK power cuts overnight."},
-  {"text":"Of 20 cuts that ended, 18 ended before the estimate. The typical miss was 75 minutes."}]},
- {"title":"Sealed first. Judged later.","under":"The outcome doesn't exist yet, and the power companies' own records settle it.","say":[
-  {"text":"So we ask miners. Each one forecasts every open cut, and the answers are encrypted before anyone knows what happens."},
-  {"text":"Eight hours later, the power companies' own records decide who was closer."}]},
- {"command":"scripts/local.sh round","capture":"round.txt","data":true,"lines_per_second":4,"say":[
-  {"text":"This is a real round on our local chain: 21 cuts that were off at the time, and three miners."},
-  {"text":"Each sealed answer leaves a fingerprint on the chain, so it can't be changed afterwards."}]},
- {"command":"python3 -m ohmward.replay","capture":"replay.txt","data":true,"say":[
-  {"text":"Miners are paid for beating a forecast we publish. Here is one recorded round, replayed."},
-  {"text":"Our example miner does well, and the miner that copies it has to share one payment."},
-  {"text":"But look at the top row. Just repeating the company's estimate also earns. Our published forecast is too weak, and we have to fix that next."}]},
- {"title":"Working today, on one machine","under":"Recording, sealed rounds, scoring and payment on a local chain. Not yet: testnet, a second validator, or proof that a model wins on several days of cuts.","say":[
-  {"text":"Today it records, seals, scores and pays on a local chain. Next come a stronger yardstick, three days of unseen cuts, and testnet."}]}
+ {"command": "scripts/local.sh round", "capture": "round.txt", "data": true, "say": [{"text": "The power is out, and a shop's freezers are warming up. Do you wait, or pay for a generator?"}, {"text": "Ohmward is a Bittensor subnet that forecasts when a power cut will really end.", "voice": "Ohm-ward is a Bit tensor subnet that forecasts when a power cut will really end."}]},
+ {"title": "$1,300 a trip. About 40% wasted.", "under": "An American example about phone masts, from AT&T's patent US 12,323,827. We have no figures for shops.", "say": [{"text": "Guessing wrong is expensive. In one American example, about phone masts, AT&T put a generator trip at 1,300 dollars, with about 40 percent of trips wasted.", "voice": "Guessing wrong is expensive. In one American example, about phone masts, A T and T put a generator trip at thirteen hundred dollars, with about forty percent of trips wasted."}]},
+ {"command": "python3 -m ohmward.measure", "capture": "measure.txt", "data": true, "say": [{"text": "What you have to go on is the power company's estimate. So we recorded UK power cuts for 15 hours."}, {"text": "Of 28 cuts that ended, 24 ended before the estimate. The typical miss was 87 minutes."}]},
+ {"title": "Sealed first. Judged later.", "under": "The outcome doesn't exist yet, and the power companies' own records settle it.", "say": [{"text": "So we ask miners. Each one forecasts every open cut, and the answers are encrypted before anyone knows what happens."}, {"text": "Eight hours later, the power companies' own records decide who was closer."}]},
+ {"command": "scripts/local.sh round", "capture": "round.txt", "data": true, "lines_per_second": 4, "say": [{"text": "This is a real round on our local chain: 21 cuts that were off at the time, and three miners."}, {"text": "Each sealed answer leaves a fingerprint on the chain, so it can't be changed afterwards."}]},
+ {"command": "python3 -m ohmward.validator score --recording data/sample", "capture": "live.txt", "data": true, "say": [{"text": "We sealed two rounds like this and waited for the outcomes. Here is the score. The top two are our example miner and its copy."}, {"text": "They beat the forecast we publish by 32 minutes a cut, and had to split one payment."}, {"text": "But the miner lost the first round. And where the power company gave an estimate, it did no better. So this isn't proof yet."}]},
+ {"command": "python3 -m ohmward.replay", "capture": "replay.txt", "data": true, "say": [{"text": "We also replayed recorded cuts with some cheats. Answering only the easy ones, or always saying soon, earns nothing."}, {"text": "But repeating the company's estimate still earns. The forecast we measure against is too weak, and we have to fix that next."}]},
+ {"title": "Working today, on one machine", "under": "Recording, sealed rounds, scoring and payment on a local chain. Not yet: testnet, a second validator, or proof that a model wins on several days of cuts.", "say": [{"text": "Today it records, seals, scores and pays on a local chain. Next come a stronger yardstick, three days of unseen cuts, and testnet."}]}
 ]
