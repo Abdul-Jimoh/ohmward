@@ -110,7 +110,9 @@ This is the question that decides the project, and **we don't know yet**. Our ex
 
 *Lower is better.* The model beats the company's estimate, but it is level with the reference on the end time and only slightly ahead on long cuts. We also picked the model on this recording, which flatters it.
 
-So a second recorder has been running since 26 December, and nobody looks at its outcomes until there are enough cuts. What counts as a pass was written down first, at the top of [exam.py](ohmward/exam.py), and the code gives the verdict.
+We also tried the weather: forecast wind, gusts and rain near each cut, using only forecasts already issued when we asked. It didn't help, and wind made the end time worse. The 40 hours were calm, with no lightning near any cut, so this says nothing about storms. The weather data isn't in this repo; it was the German weather service's ICON-D2 forecast, from [Open-Meteo.com](https://open-meteo.com/).
+
+So a second recorder has been running since 26 December, and nobody looks at its outcomes until 400 cuts have settled, or 5 January is over. What counts as a pass was written down first, at the top of [exam.py](ohmward/exam.py), and the code gives the verdict. The model is frozen: if any forecast changes, the exam won't open.
 
 ## Check our live rounds
 

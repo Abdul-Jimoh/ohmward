@@ -23,9 +23,13 @@ WHEN IT IS OPENED: once there are 400 settled cuts, 25 cuts that lasted over 3 h
 until 26 December, when only the number of unseen cuts was known (10): in a simulation from the practice cuts, 100 would
 miss a real gain of the size seen there about three times in four, and 400 about one time in five. 5 January is the last
 day recorded for it. If there are still too few cuts then, the result is undecided.
+
+THE MODEL IS FROZEN: FROZEN is a fingerprint of what every forecast here says about the practice cuts. If the model, a
+rival or the practice recording changes, it no longer matches and the exam won't open.
 """
 import argparse
 import datetime as dt
+import hashlib
 import random
 
 from . import forecast, model, scoring
@@ -38,6 +42,7 @@ NEEDED = {"settled": 400, "over 3 hours": 25, "over 6 hours": 15}
 DRAWS = 4000
 SURE = 0.90
 LAST_MOMENT = dt.datetime(2027, 1, 6, tzinfo=UTC)  # the end of 5 January; nothing recorded later is read
+FROZEN = "eecd2f270d3f8965"  # 26 December 2026
 RIVALS = {"end": ("company", "shifted", "reference"), "beyond": ("company", "reference")}
 
 
@@ -105,6 +110,20 @@ class Known:
     def chances(self, cut, moment, h):
         return {"company": forecast.company_chance(self.past, cut, moment, h),
                 "reference": forecast.usual_chance(self.past, cut, moment, h), "model": self.model.chance(cut, moment, h)}
+
+
+def fingerprint(known, asked):
+    """The same for the same forecasts, on any machine: ends to the minute, chances to three decimals."""
+    said = []
+    for cut, moment, _, beyond in asked:
+        ends = [f"{k} {t:%d %H:%M}" for k, t in known.ends(cut, moment).items()]
+        chances = [f"{h} {k} {p:.3f}" for h in beyond if moment < cut.started + dt.timedelta(hours=h) for k, p in known.chances(cut, moment, h).items()]
+        said.append(f"{cut.id} {moment:%d %H:%M} " + ", ".join(ends + chances))
+    return hashlib.sha256("\n".join(sorted(said)).encode()).hexdigest()[:16]
+
+
+def frozen(practice, known):
+    return fingerprint(known, asks(practice)) == FROZEN
 
 
 def mark(asked, known_for):
@@ -220,6 +239,8 @@ def main():
         if refuses(have, dt.datetime.now(UTC)):
             raise SystemExit("not enough cuts yet, so nothing was opened")
         known = Known(forecast.lives(practice, practice.last_pass))
+        if not frozen(practice, known):
+            raise SystemExit("the forecasts are not the ones that were frozen, so nothing was opened")
         marks = mark(asks(unseen, UNSEEN_FROM), lambda cut: known)
         report(marks)
         questions, result = verdict(marks)

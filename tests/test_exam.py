@@ -1,8 +1,10 @@
 import datetime as dt
 
+import pytest
 from conftest import at, ukpn
 
-from ohmward import exam
+from ohmward import exam, forecast
+from ohmward.timeline import Recording
 
 
 def marks(end, three, six, cuts=40):
@@ -70,3 +72,42 @@ def test_the_exam_stays_shut_until_there_are_enough_cuts_or_the_last_day_is_over
     for name in enough:
         assert exam.refuses(enough | {name: enough[name] - 1}, before)
         assert not exam.refuses(enough | {name: 0}, after)
+
+
+def known(recording):
+    return exam.Known(forecast.lives(recording, recording.last_pass))
+
+
+def test_the_model_is_the_one_that_was_frozen():
+    practice = Recording("data/practice")
+    k = known(practice)
+    assert exam.frozen(practice, k)
+    k.model.weights[0] += 0.05
+    assert not exam.frozen(practice, k)
+
+
+def open_exam(monkeypatch, *needed):
+    """The whole command, with the practice cuts standing in for the unseen ones."""
+    monkeypatch.setattr(exam, "UNSEEN_FROM", dt.datetime(2026, 12, 24, 21, tzinfo=exam.UTC))
+    monkeypatch.setattr(exam, "NEEDED", dict(zip(exam.NEEDED, needed)))
+    monkeypatch.setattr(exam, "refuses", lambda have, now, real=exam.refuses: real(have, dt.datetime(2026, 12, 28, tzinfo=exam.UTC)))
+    monkeypatch.setattr("sys.argv", ["exam", "open", "--recording", "data/practice"])
+    exam.main()
+
+
+def test_opening_runs_to_a_verdict(monkeypatch, capsys):
+    open_exam(monkeypatch, 10, 5, 5)
+    assert "THE EXAM IS " in capsys.readouterr().out
+
+
+def test_a_changed_model_cant_sit_the_exam(monkeypatch, capsys):
+    monkeypatch.setattr(exam, "FROZEN", "something else")
+    with pytest.raises(SystemExit, match="frozen"):
+        open_exam(monkeypatch, 10, 5, 5)
+    assert "minutes off" not in capsys.readouterr().out
+
+
+def test_too_few_cuts_opens_nothing(monkeypatch, capsys):
+    with pytest.raises(SystemExit, match="not enough"):
+        open_exam(monkeypatch, 9999, 5, 5)
+    assert "minutes off" not in capsys.readouterr().out

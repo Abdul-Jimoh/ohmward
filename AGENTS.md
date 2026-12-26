@@ -56,6 +56,7 @@ scripts/local.sh down
 | Repeating the company's estimate loses on the practice recording | `tests/test_forecast.py::test_on_the_practice_recording_the_reference_is_never_worse_than_the_company_estimate` |
 | The model is only slightly better than the reference | `python3 -m ohmward.exam practice` |
 | The pass rule, and that luck or guessing short doesn't pass | `tests/test_exam.py` |
+| The exam won't open early, or with a changed model | `tests/test_exam.py::test_too_few_cuts_opens_nothing`, `::test_a_changed_model_cant_sit_the_exam`, `::test_the_model_is_the_one_that_was_frozen` |
 | Late, altered, mistimed or junk answers are refused, and none of them can end the round | `tests/test_exchange.py` |
 | Nobody can open an answer early | `tests/test_exchange.py::test_a_sealed_answer_is_accepted_and_nobody_can_open_it_early` |
 | The live rounds' scores | `python3 -m ohmward.validator score --recording data/sample` |
@@ -65,6 +66,7 @@ scripts/local.sh down
 
 - A local chain paused for hours falls behind the drand beacon and can't reveal weights for a long time. Run `scripts/local.sh down` and `up` before `score`.
 - No example miner clearly beats the reference: -0.4 minutes in the default replay, +2.2 with `--horizon 240 --every 30`.
+- Weather was tried on `data/practice` and not used. That test needs downloaded forecasts and isn't in the repo.
 - The reference was chosen on `data/practice`, so its lead over the company's estimate there is flattering. With `--horizon 240 --every 30`, `always-late` earns the most, on `data/practice` and on `data/sample`. Rounds use 480.
 - The two live rounds were made with the first reference and first example miner. Both are in the git history at 1d6852d.
 - `Recording` ends for Northern Powergrid can't be trusted when the recorder was down at the time; `forecast.lives` treats them as "at least this long".

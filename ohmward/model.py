@@ -8,7 +8,8 @@ chance passes one half; the chance of lasting beyond 3 hours is read straight of
 lost, teach it only that they lasted as long as we saw. Plain Python, so anyone can refit it without installing anything.
 
 The curve has four weights: a constant, how long the cut has lasted, whether the company's estimate is near, and night.
-Fault type, customers, calls, network and a missing or passed estimate were tried and didn't help on held-out cuts. The
+Fault type, customers, calls, network and a missing or passed estimate were tried and didn't help on held-out cuts. Nor
+did forecast wind, gusts and rain, over 40 calm hours; there was no lightning to learn from. The
 curve alone was no better than the reference, so the answer is the average of the curve, the reference and the company.
 """
 import argparse
