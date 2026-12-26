@@ -6,6 +6,7 @@ from .timeline import OPEN, RESTORED, UTC
 
 SOONEST = dt.timedelta(minutes=15)  # a cut that is still open can't have ended yet
 NO_ESTIMATE = dt.timedelta(minutes=120)
+ENOUGH = 5  # past cuts, before their median is worth using
 
 
 def minute(t):
@@ -38,14 +39,69 @@ def usual_length(done):
     return median(lengths) if lengths else NO_ESTIMATE
 
 
+def lives(recording, moment):
+    """(cut, last moment it was known to be off, whether that is its end) for every cut that can have an end.
+
+    Cuts still running have to be in here. Learning only from cuts that have ended is learning from the short ones,
+    which is what made the first reference shift every estimate too early.
+    """
+    ends = {cut.id: end for cut, end, _ in finished(recording)}
+    out = []
+    for cut in recording.cuts.values():
+        if cut.network == "nged":
+            continue
+        if cut.id in ends:
+            out.append((cut, ends[cut.id], True))
+        elif cut.versions[-1].state == OPEN:
+            out.append((cut, moment, False))
+        elif off := [v.seen for v in cut.versions if v.state == OPEN]:
+            out.append((cut, off[-1], False))
+    return out
+
+
+def typical(values):
+    """The median of [(value, ended)], where a value that hasn't ended means "at least this much" (Kaplan-Meier)."""
+    values = sorted(values, key=lambda x: (x[0], not x[1]))
+    left = 1.0
+    for i, (value, ended) in enumerate(values):
+        if ended:
+            left *= 1 - 1 / (len(values) - i)
+            if left <= 0.5:
+                return value
+    return values[-1][0]
+
+
+def at_this_age(past, cut, age, measure):
+    """`measure` of the past cuts that lasted at least this long: the same network's if there are enough, else all."""
+    found = [(c.network, value, ended) for c, last, ended in past
+             if c.id != cut.id and last - c.started > age and (value := measure(c, last)) is not None]
+    for group in ([x for x in found if x[0] == cut.network], found):
+        if len(group) >= ENOUGH:
+            return typical([x[1:] for x in group])
+    return None
+
+
 def reference(recording, moment):
-    """The network's estimate moved by its usual error. Published with every round; matching it earns nothing."""
-    done = finished(recording)
-    shift, length = usual_shift(done), usual_length(done)
+    """What past cuts did from the same age on. Published with every round; matching it earns nothing.
+
+    With a company estimate still to come: that estimate, moved by how far the end usually fell from the estimate
+    those cuts were showing at this age. With none, or one that has already passed: how much longer they usually ran.
+    """
+    past = lives(recording, moment)
     out = {}
     for cut in recording.open_at(moment):
-        estimate = cut.at(moment).estimate
-        guess = estimate + shift if estimate else cut.started + length
+        estimate, age = cut.at(moment).estimate, moment - cut.started
+
+        def miss(c, last):
+            shown = c.at(c.started + age) or c.versions[0]
+            if shown.state == OPEN and shown.estimate and shown.estimate > max(c.started + age, shown.seen):
+                return last - shown.estimate
+
+        if estimate and estimate > moment:
+            guess = estimate + (at_this_age(past, cut, age, miss) or dt.timedelta(0))
+        else:
+            left = at_this_age(past, cut, age, lambda c, last: last - c.started - age)
+            guess = moment + (max(age, NO_ESTIMATE) if left is None else left)
         out[cut.id] = minute(max(guess, moment + SOONEST))
     return out
 
