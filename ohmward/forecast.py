@@ -1,8 +1,8 @@
-"""The published reference forecast, and the example miners' models. Both see only the recording up to the round."""
+"""The published reference forecast. It sees only the recording up to the round."""
 import datetime as dt
 from statistics import median
 
-from .timeline import MAX_GAP, OPEN, RESTORED, UTC
+from .timeline import MAX_GAP, MIN_CUSTOMERS, OPEN, RESTORED, UTC
 
 SOONEST = dt.timedelta(minutes=15)  # a cut that is still open can't have ended yet
 NO_ESTIMATE = dt.timedelta(minutes=120)
@@ -93,49 +93,60 @@ def at_this_age(past, cut, age, measure):
     return None
 
 
-def reference(recording, moment):
-    """What past cuts did from the same age on. Published with every round; matching it earns nothing.
+def guess(past, cut, moment):
+    """The reference for one cut, given what `lives` says about past ones.
 
     With a company estimate still to come: that estimate, moved by how far the end usually fell from the estimate
-    those cuts were showing at this age. With none, or one that has already passed: how much longer they usually ran.
+    past cuts were showing at this age. With none, or one that has already passed: how much longer they usually ran.
     """
+    estimate, age = cut.at(moment).estimate, moment - cut.started
+
+    def miss(c, last):
+        shown = c.at(c.started + age) or c.versions[0]
+        if shown.state == OPEN and shown.estimate and shown.estimate > max(c.started + age, shown.seen):
+            return last - shown.estimate
+
+    if estimate and estimate > moment:
+        end = estimate + (at_this_age(past, cut, age, miss) or dt.timedelta(0))
+    else:
+        left = at_this_age(past, cut, age, lambda c, last: last - c.started - age)
+        end = moment + (max(age, NO_ESTIMATE) if left is None else left)
+    return minute(max(end, moment + SOONEST))
+
+
+def _share(values):
+    """The share that is true, pulled towards one half by one cut."""
+    return (sum(values) + 0.5) / (len(values) + 1)
+
+
+def _lasted(past, cut, age, limit):
+    """[(past cut, did it last beyond the limit)] for cuts that lasted this long and whose answer is known."""
+    return [(c, last - c.started > limit) for c, last, ended in past
+            if c.id != cut.id and last - c.started > age and (ended or last - c.started > limit)
+            and max(v.customers for v in c.versions) >= MIN_CUSTOMERS]
+
+
+def usual_chance(past, cut, moment, hours):
+    """The reference's chance that a cut lasts beyond this many hours: how often past cuts of this age did."""
+    alike = _lasted(past, cut, moment - cut.started, dt.timedelta(hours=hours))
+    mine = [x for c, x in alike if c.network == cut.network]
+    return _share(mine if len(mine) >= ENOUGH else [x for _, x in alike])
+
+
+def company_chance(past, cut, moment, hours):
+    """The company never gives a chance, so it gets the best one its statement supports: how often past cuts of this
+    age lasted beyond the limit when the company was saying the same (beyond it, within it, or nothing current)."""
+    age, limit = moment - cut.started, dt.timedelta(hours=hours)
+
+    def says(c, at):
+        v = c.at(at) or c.versions[0]
+        return None if not v.estimate or v.estimate <= at else v.estimate - c.started > limit
+
+    now = says(cut, moment)
+    return _share([x for c, x in _lasted(past, cut, age, limit) if says(c, c.started + age) == now])
+
+
+def reference(recording, moment):
+    """What past cuts did from the same age on. Published with every round; matching it earns nothing."""
     past = lives(recording, moment)
-    out = {}
-    for cut in recording.open_at(moment):
-        estimate, age = cut.at(moment).estimate, moment - cut.started
-
-        def miss(c, last):
-            shown = c.at(c.started + age) or c.versions[0]
-            if shown.state == OPEN and shown.estimate and shown.estimate > max(c.started + age, shown.seen):
-                return last - shown.estimate
-
-        if estimate and estimate > moment:
-            guess = estimate + (at_this_age(past, cut, age, miss) or dt.timedelta(0))
-        else:
-            left = at_this_age(past, cut, age, lambda c, last: last - c.started - age)
-            guess = moment + (max(age, NO_ESTIMATE) if left is None else left)
-        out[cut.id] = minute(max(guess, moment + SOONEST))
-    return out
-
-
-def simple_model(recording, moment):
-    """The example miner. Halfway between two guesses:
-
-    the network's estimate moved by that network's own usual error, and
-    how much longer past cuts on the same network ran, once they had already run as long as this one.
-    """
-    done = finished(recording)
-    out = {}
-    for cut in recording.open_at(moment):
-        same = [d for d in done if d[0].network == cut.network]
-        age = moment - cut.started
-        survivors = [end - c.started - age for c, end, _ in same if end - c.started > age]
-        left = median(survivors) if len(survivors) >= 5 else usual_length(done)
-        by_survival = moment + left
-        estimate = cut.at(moment).estimate
-        guess = by_survival
-        if estimate:
-            moved = max(estimate + usual_shift(same or done), moment + SOONEST)
-            guess = moved + (by_survival - moved) / 2 if len(survivors) >= 5 else moved
-        out[cut.id] = minute(max(guess, moment + SOONEST))
-    return out
+    return {cut.id: guess(past, cut, moment) for cut in recording.open_at(moment)}

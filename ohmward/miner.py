@@ -14,7 +14,9 @@ import uvicorn
 from bittensor import timelock
 from fastapi import FastAPI, HTTPException, Request
 
-from . import chain, forecast, rounds
+from . import chain, rounds
+from .forecast import lives
+from .model import ends
 from .timeline import Recording
 
 
@@ -23,7 +25,7 @@ def answers(model, round_, recording):
     moment = dt.datetime.fromisoformat(round_["opened_at"])
     if model == "baseline":
         return {c: dt.datetime.fromisoformat(info["reference"]) for c, info in round_["cuts"].items()}
-    guesses = {c: t for c, t in forecast.simple_model(recording, moment).items() if c in round_["cuts"]}
+    guesses = {c: t for c, t in ends(lives(recording, moment), recording, moment).items() if c in round_["cuts"]}
     if model == "copier":  # the same work under a second name, nudged so it isn't identical
         wobble = random.Random(round_["id"])
         guesses = {c: t + dt.timedelta(minutes=wobble.choice((-1, 0, 1))) for c, t in guesses.items()}

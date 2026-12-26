@@ -9,7 +9,7 @@ that a forecast was made in advance. The rounds in data/rounds/ are: their answe
 import argparse
 import datetime as dt
 
-from . import forecast, rounds, scoring
+from . import forecast, model, rounds, scoring
 from .timeline import Recording
 
 
@@ -19,7 +19,7 @@ def cast(round_, recording, moment):
     The last one is a check on the reference itself: if it earns, the reference is worse than a number anyone can read.
     """
     reference = {c: dt.datetime.fromisoformat(x["reference"]) for c, x in round_["cuts"].items()}
-    simple = {c: t for c, t in forecast.simple_model(recording, moment).items() if c in reference}
+    simple = {c: t for c, t in model.ends(forecast.lives(recording, moment), recording, moment).items() if c in reference}
     easy = sorted(reference, key=lambda c: reference[c])[:max(1, len(reference) // 3)]
     shown = {c: recording.cuts[c].at(moment).estimate or t for c, t in reference.items()}
     return {

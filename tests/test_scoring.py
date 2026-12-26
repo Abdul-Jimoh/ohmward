@@ -4,7 +4,7 @@ import json
 import pytest
 from conftest import at, ukpn
 
-from ohmward import forecast, rounds, scoring
+from ohmward import forecast, model, rounds, scoring
 
 
 @pytest.fixture
@@ -176,8 +176,7 @@ def test_sealed_answers_are_tied_to_their_round_and_miner(day):
 
 def test_the_forecasts_never_say_an_open_cut_already_ended(day):
     past = day.read(until=30)
-    for model in (forecast.reference, forecast.simple_model):
-        guesses = model(past, at(30))
+    for guesses in (forecast.reference(past, at(30)), model.ends(forecast.lives(past, at(30)), past, at(30))):
         assert set(guesses) == {"A", "B", "C"}
         assert all(t >= at(44) for t in guesses.values())
 
