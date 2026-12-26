@@ -49,6 +49,7 @@ class Version:
     customers: int = 0
     calls: int = 0
     stage: str = ""
+    kind: str = ""  # what the network says broke, as far as it says: "underground", "hv", both or neither
 
 
 @dataclass
@@ -74,6 +75,12 @@ class Outcome:
     why: str = ""
 
 
+def _kind(text, hv=False):
+    text = (text or "").lower()
+    return " ".join(k for k, yes in (("underground", "underground" in text or "u/g" in text),
+                                     ("hv", hv or "high voltage" in text)) if yes)
+
+
 def _ukpn(r):
     if r["powercuttype"] == "Multiple":  # a map marker grouping other rows, not a cut
         return None
@@ -82,7 +89,8 @@ def _ukpn(r):
                 where=r.get("geopoint"), area=r["postcodesaffected"] or ""), dict(
         state=RESTORED if over else OPEN, estimate=when(r["estimatedrestorationdate"]),
         ended=when(r["restoreddatetime"]) if over else None, customers=r["nocustomeraffected"] or 0,
-        calls=r["nocallsreported"] or 0, stage=str(r["statusid"]))
+        calls=r["nocallsreported"] or 0, stage=str(r["statusid"]),
+        kind=_kind(r.get("incidentcategorycustomerfriendlydescription")))
 
 
 def _npg(r):
@@ -91,7 +99,8 @@ def _npg(r):
         state=RESTORED if over else OPEN, estimate=when(r["estimatedtimetillresolution"]),
         ended=when(r["updatedate"]) if over else None,
         customers=(r["totalconfirmedpowercut"] or 0) + (r["totalpredictedpowercut"] or 0),
-        calls=r["numberofcalls"] or 0, stage=str(r["customerstagesequence"]))
+        calls=r["numberofcalls"] or 0, stage=str(r["customerstagesequence"]),
+        kind=_kind(r.get("powercutcategory"), hv=(r.get("type") or "").startswith("HV")))
 
 
 def _nged(r):
@@ -233,4 +242,4 @@ class Recording:
 
 def _facts(v):
     # npg moves updatedate on every pass; only the first "restored" time means anything.
-    return (v.state, v.estimate, v.customers, v.calls, v.stage)
+    return (v.state, v.estimate, v.customers, v.calls, v.stage, v.kind)

@@ -2,7 +2,7 @@
 import datetime as dt
 from statistics import median
 
-from .timeline import OPEN, RESTORED, UTC
+from .timeline import MAX_GAP, OPEN, RESTORED, UTC
 
 SOONEST = dt.timedelta(minutes=15)  # a cut that is still open can't have ended yet
 NO_ESTIMATE = dt.timedelta(minutes=120)
@@ -44,8 +44,11 @@ def lives(recording, moment):
 
     Cuts still running have to be in here. Learning only from cuts that have ended is learning from the short ones,
     which is what made the first reference shift every estimate too early.
+
+    Northern Powergrid's end time is only right if we were watching: the field moves on every pass. If a cut ended in a
+    gap, all we know is that it lasted until we last saw it off.
     """
-    ends = {cut.id: end for cut, end, _ in finished(recording)}
+    ends = {cut.id: end for cut, end, _ in finished(recording) if cut.network != "npg" or _watched(recording, cut)}
     out = []
     for cut in recording.cuts.values():
         if cut.network == "nged":
@@ -54,9 +57,18 @@ def lives(recording, moment):
             out.append((cut, ends[cut.id], True))
         elif cut.versions[-1].state == OPEN:
             out.append((cut, moment, False))
-        elif off := [v.seen for v in cut.versions if v.state == OPEN]:
-            out.append((cut, off[-1], False))
+        elif any(v.state == OPEN for v in cut.versions):
+            left = next(v.seen for i, v in enumerate(cut.versions) if all(w.state != OPEN for w in cut.versions[i:]))
+            before = [p for p in recording.passes[cut.network] if p < left - dt.timedelta(seconds=60)]
+            out.append((cut, max(before[-1:] + [v.seen for v in cut.versions if v.state == OPEN]), False))
     return out
+
+
+def _watched(recording, cut):
+    """Were we recording in the minutes before the cut's final "restored" first showed?"""
+    first = next(v.seen for i, v in enumerate(cut.versions) if all(w.state != OPEN for w in cut.versions[i:]))
+    before = [p for p in recording.passes[cut.network] if p < first - dt.timedelta(seconds=60)]
+    return bool(before) and first - before[-1] <= MAX_GAP
 
 
 def typical(values):

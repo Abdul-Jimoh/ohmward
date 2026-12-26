@@ -26,7 +26,7 @@ def misses(recording):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--recording", default="data/sample")
+    ap.add_argument("--recording", default="data/practice")
     recording = Recording(ap.parse_args().recording)
     m = misses(recording)
     if not m:

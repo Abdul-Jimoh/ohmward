@@ -51,7 +51,7 @@ def replay(folder, every, warmup, horizon):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--recording", default="data/sample")
+    ap.add_argument("--recording", default="data/practice")
     ap.add_argument("--every", type=int, default=60, help="minutes between rounds")
     ap.add_argument("--warmup", type=int, default=60, help="minutes recorded before the first round")
     ap.add_argument("--horizon", type=int, default=int(scoring.HORIZON.total_seconds() // 60), help="minutes ahead each round looks")
