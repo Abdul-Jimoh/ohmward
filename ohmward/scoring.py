@@ -7,12 +7,17 @@ Each round looks HORIZON ahead. A cut still off by then counts as "at least that
 means the same thing. A round pays nothing until it closes, one quiet hour after its horizon: before that, the short
 cuts have ended and the long ones haven't, which would favour whoever guesses short (or, scored the other way, long).
 The recording is always read as it stood at closing, so it doesn't matter when a validator does the sums.
+
+Rounds carry the number of the rules they were published under, and are always scored by those. Rules 2 differ from
+1 (a round with no number) in one way: a cut seen off after the horizon outlasted it, even if we weren't recording at
+the horizon itself or never learned how the cut ended.
 """
 import datetime as dt
 from statistics import median
 
 from .timeline import MAX_GAP, MIN_CUSTOMERS, OPEN, QUIET
 
+RULES = 2
 HORIZON = dt.timedelta(hours=8)
 SETTLING = QUIET + MAX_GAP
 MISSING = -60.0    # an unanswered cut costs this, so skipping a hard one never beats copying the reference
@@ -25,6 +30,15 @@ def _minutes(a, b):
 
 def _time(round_, name):
     return dt.datetime.fromisoformat(round_[name])
+
+
+def _seen_off_after(horizon, cut, recording):
+    """Did our first look at or after the horizon still show the cut off, with no end published before the horizon?"""
+    first = next((p for p in recording.passes[cut.network] if p >= horizon), None)
+    if first is None or cut.at(first).state != OPEN:
+        return False
+    last = cut.versions[-1]
+    return not (last.ended and last.ended <= horizon)
 
 
 def outcomes(round_, recording):
@@ -40,7 +54,11 @@ def outcomes(round_, recording):
             out[cut_id] = void("not in this recording")
             continue
         cut, o = recording.cuts[cut_id], recording.outcome(cut_id)
-        if o.status == "void":
+        outlasted = {"status": "outlasted", "why": "still off at the horizon", "ended": horizon.isoformat()}
+        if (round_.get("rules", 1) >= 2 and closed and o.status in ("void", "open") and cut.network != "nged"
+                and recording.biggest(cut_id) >= MIN_CUSTOMERS and _seen_off_after(horizon, cut, recording)):
+            out[cut_id] = outlasted
+        elif o.status == "void":
             out[cut_id] = void(o.why)
         elif o.status == "settled" and o.ended <= lock:
             out[cut_id] = void("it had already ended when answers locked")
@@ -55,7 +73,7 @@ def outcomes(round_, recording):
         elif not any(horizon <= p <= horizon + MAX_GAP for p in recording.passes[cut.network]):
             out[cut_id] = void("we weren't recording at the horizon") if closed else {"status": "open", "why": ""}
         else:
-            out[cut_id] = {"status": "outlasted", "why": "still off at the horizon", "ended": horizon.isoformat()}
+            out[cut_id] = outlasted
     return out
 
 

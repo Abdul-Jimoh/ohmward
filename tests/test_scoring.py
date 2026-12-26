@@ -86,9 +86,40 @@ def test_the_sums_dont_depend_on_when_they_are_done(day):
 def test_not_recording_at_the_horizon_voids_what_we_cant_know(feed):
     feed.see(0, ukpn("C", estimate=200))
     feed.passes(0, 480)
-    feed.passes(550, 700)
+    feed.passes(481, 700, ukpn=False)  # that network's feed never came back before the round closed
     r = next(iter(board(feed, {"m": everywhere(300, "C")})["rounds"].values()))
     assert r["outcomes"]["C"]["status"] == "void"
+
+
+def outcome_after_a_gap(feed, rules, back=560):
+    """Not recording from 499 until `back`; the horizon is 512."""
+    feed.passes(0, 499)
+    feed.passes(back, 700)
+    r = round_for(feed, ["x"])
+    r["rules"] = rules
+    return scoring.outcomes(r, feed.read(until=30 + 2 + 480 + 75))["C"]["status"]
+
+
+def test_a_cut_off_on_both_sides_of_a_gap_was_still_off(feed):
+    feed.see(0, ukpn("C", estimate=200))
+    assert outcome_after_a_gap(feed, rules=2) == "outlasted"
+
+
+def test_the_published_rounds_keep_the_rule_they_were_published_under(feed):
+    feed.see(0, ukpn("C", estimate=200))
+    assert outcome_after_a_gap(feed, rules=1) == "void"
+
+
+def test_a_cut_that_ended_inside_the_gap_is_still_cant_tell(feed):
+    feed.see(0, ukpn("C", estimate=200))
+    feed.see(560, ukpn("C", "Restored", estimate=200, restored=530))
+    assert outcome_after_a_gap(feed, rules=2) == "void"
+
+
+def test_a_cut_off_after_the_horizon_counts_even_if_its_end_is_lost(feed):
+    feed.see(0, ukpn("C", estimate=200))
+    feed.see(530, None, key="C")
+    assert outcome_after_a_gap(feed, rules=2, back=512) == "outlasted"
 
 
 def test_answering_only_easy_cuts_takes_nothing_from_the_miner_who_answered_all(day):

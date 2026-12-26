@@ -38,7 +38,7 @@ def make(recording, moment, miners, lock_after, reveal_after, horizon=scoring.HO
     return {"id": moment.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ"), "opened_at": iso(moment),
             "locks_at": iso(moment + lock_after), "reveal_at": iso(moment + reveal_after),
             "horizon_at": iso(moment + lock_after + horizon),
-            "closes_at": iso(moment + lock_after + horizon + scoring.SETTLING),
+            "closes_at": iso(moment + lock_after + horizon + scoring.SETTLING), "rules": scoring.RULES,
             "miners": sorted(miners), "cuts": cuts}
 
 
