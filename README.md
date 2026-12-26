@@ -1,6 +1,8 @@
 # Ohmward
 
-**When the power goes out, Ohmward forecasts when it will really come back.** It is a Bittensor subnet: miners compete to forecast the end of real power cuts, their answers are sealed before anyone can know, and the power companies' own records decide who was right.
+The power goes out and a shop's freezers start to warm. Should the owner wait, or pay for a generator? All they have to go on is the power company's estimate, and it is often far out.
+
+**Ohmward forecasts when the power will really come back.** It is a Bittensor subnet: miners compete to forecast the end of real power cuts, their answers are sealed before anyone can know, and the power companies' own records decide who was right.
 
 *Working prototype for Checkpoint #2 of the 2026 Bittensor Global Hackathon, Track 1. It runs on a local chain. It is not on testnet yet.*
 
@@ -19,13 +21,13 @@ Then check a round that was sealed live, from the encrypted answers up: [Check o
 
 ## The problem
 
-A phone mast loses mains power. Someone has to decide, now, whether to send a generator. All they have is the power company's estimate, and it is often far out.
+A shop full of frozen food loses power. If the owner waits and the cut runs long, the stock is lost. If they pay for a generator and the lights come back before it arrives, the money is wasted. They have to choose now, and the company's estimate is all they have.
 
-An AT&T patent on this exact decision gives an example: sending a portable generator costs $1,300 on average, and about 40% of trips are wasted because the power is back before the crew arrives ([US 12,323,827](https://patents.google.com/patent/US12323827B2/en)). Those are American figures from one company. We don't have UK ones.
+We measured those estimates ourselves. From the evening of 24 December we recorded two UK networks for 15 hours. 28 cuts ended with an estimate on show; 24 ended before it. The typical miss was 87 minutes.
 
-We measured the estimates ourselves. From the evening of 24 December we recorded two UK networks for 15 hours. 28 cuts ended with an estimate on show; 24 ended before it. The typical miss was 87 minutes.
+We have no figures for what a wrong guess costs a shop. The nearest we found is American and about phone masts: an AT&T patent on this same decision gives an example where sending a portable generator costs $1,300 on average, and about 40% of trips are wasted because the power is back before the crew arrives ([US 12,323,827](https://patents.google.com/patent/US12323827B2/en)).
 
-The same question comes up for anyone who might send a generator: cold stores, shops, hire firms. We haven't interviewed any of them yet, so who buys first is still open.
+Phone networks, cold stores and generator-hire firms face the same choice. We haven't interviewed anyone yet, shops included, so who buys first is still open.
 
 ## Why a subnet
 
