@@ -1,0 +1,61 @@
+from conftest import at, ukpn
+
+from ohmward import exam
+
+
+def marks(end, three, six, cuts=40):
+    """Every cut the same: the model's loss, against rivals that all lose 10."""
+    row = lambda loss: {"company": 10, "shifted": 10, "reference": 10, "model": loss, "asks": 1}
+    return {q: {f"C{i}": row(loss) for i in range(cuts)} for q, loss in (("end", end), (3, three), (6, six))}
+
+
+def test_one_question_is_enough_to_pass():
+    assert exam.verdict(marks(9, 11, 11)) == ({"end": "passed", "beyond": "behind"}, "passed")
+
+
+def test_a_model_that_is_behind_on_both_fails():
+    assert exam.verdict(marks(11, 11, 11))[1] == "failed"
+    assert exam.verdict(marks(11, 5, 11))[0]["beyond"] == "behind"  # it has to be ahead at both limits
+
+
+def test_losing_to_any_one_rival_is_being_behind():
+    m = marks(9, 11, 11)
+    for x in m["end"].values():
+        x["shifted"] = 8
+    assert exam.verdict(m)[1] == "failed"
+
+
+def test_every_ask_counts_the_same_so_guessing_short_doesnt_win():
+    """Ninety short cuts asked about once, ten long ones asked about twenty times. The model guesses short."""
+    short = {f"S{i}": {"company": 20, "shifted": 20, "reference": 20, "model": 10, "asks": 1} for i in range(90)}
+    long = {f"L{i}": {"company": 200, "shifted": 200, "reference": 200, "model": 400, "asks": 20} for i in range(10)}
+    assert exam.better(short | long, "reference")[0] < 0
+
+
+def test_ahead_by_luck_is_undecided():
+    m = marks(10, 11, 11)
+    m["end"]["C0"]["model"] = 0  # one lucky cut
+    assert exam.verdict(m) == ({"end": "ahead, not surely", "beyond": "behind"}, "undecided")
+
+
+def test_a_cut_seen_off_after_six_hours_counts_even_if_its_end_is_lost(feed):
+    feed.see(0, ukpn("LONG"))
+    feed.see(400, None, key="LONG")
+    feed.passes(0, 700)
+    asked = exam.asks(feed.read())
+    assert asked[0][3] == {3: True, 6: True}
+    assert exam.counts(feed.read(), at(-1)) == {"settled": 0, "over 3 hours": 1, "over 6 hours": 1}
+
+
+def test_a_young_cut_waits_until_either_answer_could_be_known(feed):
+    """Otherwise the short ones would be in and the long ones missing."""
+    feed.see(0, ukpn("SHORT"))
+    feed.see(60, ukpn("SHORT", "Restored", restored=60))
+    feed.passes(0, 200)
+    assert all(end is None and set(beyond.values()) == {None} for _, _, end, beyond in exam.asks(feed.read()))
+
+
+def test_cuts_from_before_the_unseen_period_are_left_out(feed):
+    feed.see(0, ukpn("OLD", received=-5))
+    feed.passes(0, 700)
+    assert exam.asks(feed.read(), since=at(0)) == []

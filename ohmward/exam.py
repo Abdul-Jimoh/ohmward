@@ -1,0 +1,220 @@
+"""The test that decides whether a model is worth paying for, on power cuts nobody here has looked at.
+
+    python3 -m ohmward.exam count --recording FOLDER      how many cuts the unseen recording has. No outcomes, no errors
+    python3 -m ohmward.exam practice                      the same sums inside the practice recording, held out in turn
+    python3 -m ohmward.exam open --recording FOLDER       the exam. Meant to be run once
+
+Every half hour we ask about each cut that is off, and every ask counts the same, as in the pay rule. Averaging a cut's
+asks first would give the short cuts more weight per ask, which rewards guessing short. All forecasts, the reference included, know only the practice recording, which stops where the unseen cuts start.
+
+WHAT COUNTS AS A PASS, written before the unseen recording was opened:
+
+  When it ends       The model's average miss is lower than each rival's: the company's own estimate, that estimate
+                     moved by its usual error, and the reference.
+  Lasts beyond 3, 6  The model's average squared error is lower than each rival's at 3 hours, at 6 hours, and over
+                     both together. The rivals are the company's estimate turned into its best chance, and the reference.
+
+  A question is passed if that holds and, against each rival, still holds in SURE of the redraws of the cuts (for the
+  second question, over both limits together). The exam is passed if either question is. It is failed if the model is
+  behind some rival on both. Anything between is undecided, and so is an exam opened on DEADLINE with too few cuts.
+"""
+import argparse
+import datetime as dt
+import random
+
+from . import forecast, model, scoring
+from .timeline import MIN_CUSTOMERS, OPEN, UTC, Recording
+
+UNSEEN_FROM = dt.datetime(2026, 12, 26, 13, 26, tzinfo=UTC)
+ASK_EVERY = dt.timedelta(minutes=30)
+LIMITS = (3, 6)  # hours
+NEEDED = {"settled": 100, "over 3 hours": 25, "over 6 hours": 15}
+DRAWS = 4000
+SURE = 0.90
+DEADLINE = dt.datetime(2026, 12, 31, tzinfo=UTC)
+RIVALS = {"end": ("company", "shifted", "reference"), "beyond": ("company", "reference")}
+
+
+def clip(t, ask):
+    return min(max(t, ask), ask + scoring.HORIZON)
+
+
+def off_after(recording, cut, moment):
+    """Was the cut off at a moment? True, False, or None if the record can't say."""
+    o = recording.outcome(cut.id)
+    if o.status == "settled":
+        return o.ended > moment
+    first = next((p for p in recording.passes[cut.network] if p >= moment), None)
+    last = cut.versions[-1]
+    if first and cut.at(first).state == OPEN and not (last.ended and last.ended <= moment):
+        return True
+    return None
+
+
+def in_time(recording, ask_or_start, ahead):
+    """Has enough passed for either answer to be known? Otherwise long cuts would go missing and short ones wouldn't."""
+    return ask_or_start + ahead + scoring.SETTLING <= recording.last_pass
+
+
+def asks(recording, since=None):
+    """[(cut, moment, end or None, {limit: lasted beyond it or None})]. The end is capped as in the pay rule."""
+    out = []
+    for cut in recording.cuts.values():
+        if cut.network == "nged" or recording.biggest(cut.id) < MIN_CUSTOMERS or (since and cut.started < since):
+            continue
+        o = recording.outcome(cut.id)
+        moment = dt.datetime.fromtimestamp(-(-cut.versions[0].seen.timestamp() // 1800) * 1800, UTC)
+        while moment <= cut.versions[-1].seen or (cut.versions[-1].state == OPEN and moment <= recording.last_pass):
+            v = cut.at(moment)
+            if v.state == OPEN and not (o.status == "settled" and o.ended <= moment):
+                end = None
+                if in_time(recording, moment, scoring.HORIZON):
+                    if off_after(recording, cut, moment + scoring.HORIZON):
+                        end = moment + scoring.HORIZON
+                    elif o.status == "settled":
+                        end = o.ended
+                beyond = {}
+                for h in LIMITS:
+                    limit = cut.started + dt.timedelta(hours=h)
+                    beyond[h] = off_after(recording, cut, limit) if moment < limit and in_time(recording, cut.started, dt.timedelta(hours=h)) else None
+                out.append((cut, moment, end, beyond))
+            moment += ASK_EVERY
+    return out
+
+
+class Known:
+    """Everything the forecasts may use: past cuts, and what they lead each forecast to say."""
+
+    def __init__(self, past):
+        self.past, self.model = past, model.Model(past)
+        done = [(c, last, c.versions[-1].estimate) for c, last, ended in past if ended]
+        self.shift, self.length = forecast.usual_shift(done), forecast.usual_length(done)
+
+    def ends(self, cut, moment):
+        shown, reference = cut.at(moment).estimate, forecast.guess(self.past, cut, moment)
+        shifted = shown + self.shift if shown else cut.started + self.length
+        return {"company": shown or reference, "shifted": max(shifted, moment + forecast.SOONEST),
+                "reference": reference, "model": self.model.end(cut, moment)}
+
+    def chances(self, cut, moment, h):
+        return {"company": forecast.company_chance(self.past, cut, moment, h),
+                "reference": forecast.usual_chance(self.past, cut, moment, h), "model": self.model.chance(cut, moment, h)}
+
+
+def mark(asked, known_for):
+    """{question: {cut: {forecast: loss added up over its asks, "asks": how many}}}. The loss is minutes off for the
+    end, and squared error for a chance."""
+    raw = {q: {} for q in ("end", *LIMITS)}
+    for cut, moment, end, beyond in asked:
+        known = known_for(cut)
+        if end:
+            losses = {k: abs((clip(t, moment) - end).total_seconds()) / 60 for k, t in known.ends(cut, moment).items()}
+            raw["end"].setdefault(cut.id, []).append(losses)
+        for h, lasted in beyond.items():
+            if lasted is not None:
+                raw[h].setdefault(cut.id, []).append({k: (p - lasted) ** 2 for k, p in known.chances(cut, moment, h).items()})
+    return {q: {c: {"asks": len(v)} | {k: sum(x[k] for x in v) for k in v[0]} for c, v in by.items()} for q, by in raw.items()}
+
+
+def average(by_cut, name):
+    return sum(x[name] for x in by_cut.values()) / sum(x["asks"] for x in by_cut.values())
+
+
+def better(by_cut, rival, seed=1):
+    """(average loss saved against a rival, share of redraws in which the model still wins). Whole cuts are redrawn, not
+    asks: twenty asks about one long cut are one piece of evidence."""
+    saved = [x[rival] - x["model"] for x in by_cut.values()]
+    r = random.Random(seed)
+    wins = sum(sum(r.choices(saved, k=len(saved))) > 0 for _ in range(DRAWS))
+    return average(by_cut, rival) - average(by_cut, "model"), wins / DRAWS
+
+
+def report(marks):
+    for q, by_cut in marks.items():
+        if not by_cut:
+            print(f"\n{q}: nothing to score yet")
+            continue
+        what = "when it ends: minutes off" if q == "end" else f"lasts beyond {q} hours: squared error of the chance"
+        print(f"\n{what}, {sum(x['asks'] for x in by_cut.values())} asks about {len(by_cut)} cuts")
+        for k in [*RIVALS["end" if q == "end" else "beyond"], "model"]:
+            line = f"  {k:<11}{average(by_cut, k):>8.{1 if q == 'end' else 4}f}"
+            if k != "model":
+                saved, sure = better(by_cut, k)
+                line += f"   the model is {abs(saved):.{1 if q == 'end' else 4}f} {'better' if saved > 0 else 'worse'}, ahead in {sure:.0%} of redraws"
+            print(line)
+
+
+def verdict(marks):
+    """{question: "passed", "behind" or "ahead, not surely"} and the exam's result, by the rule at the top."""
+    both = {}
+    for h in LIMITS:
+        for c, x in marks[h].items():
+            total = both.setdefault(c, dict.fromkeys(x, 0))
+            for k in x:
+                total[k] += x[k]
+    out = {}
+    for question, main, every in (("end", marks["end"], [marks["end"]]), ("beyond", both, [both, *(marks[h] for h in LIMITS)])):
+        rivals = RIVALS[question]
+        if not all(every) or any(better(by_cut, r)[0] <= 0 for by_cut in every for r in rivals):
+            out[question] = "behind"
+        elif all(better(main, r)[1] >= SURE for r in rivals):
+            out[question] = "passed"
+        else:
+            out[question] = "ahead, not surely"
+    result = "passed" if "passed" in out.values() else "failed" if set(out.values()) == {"behind"} else "undecided"
+    return out, result
+
+
+def counts(recording, since):
+    """How many cuts can be scored. Says nothing about any one cut, or about how any forecast did."""
+    out = dict.fromkeys(NEEDED, 0)
+    for cut in recording.cuts.values():
+        if cut.network == "nged" or cut.started < since or recording.biggest(cut.id) < MIN_CUSTOMERS:
+            continue
+        out["settled"] += recording.outcome(cut.id).status == "settled"
+        for h in LIMITS:
+            out[f"over {h} hours"] += in_time(recording, cut.started, dt.timedelta(hours=h)) and bool(off_after(recording, cut, cut.started + dt.timedelta(hours=h)))
+    return out
+
+
+def held_out(recording, blocks=6):
+    """Marks inside one recording: each block of time is forecast by what the others teach."""
+    past = forecast.lives(recording, recording.last_pass)
+    asked = asks(recording, since=min(p[0] for p in recording.passes.values() if p))
+    order = sorted({(c.started, c.id) for c, *_ in asked})
+    block = {id: i * blocks // len(order) for i, (_, id) in enumerate(order)}
+    known = [Known([x for x in past if block.get(x[0].id) != b]) for b in range(blocks)]
+    return mark(asked, lambda cut: known[block[cut.id]])
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("do", choices=("count", "practice", "open"))
+    ap.add_argument("--recording", help="the unseen recording, for count and open")
+    a = ap.parse_args()
+    practice = Recording("data/practice")
+    if a.do == "practice":
+        marks = held_out(practice)
+        report(marks)
+        print("\nby the exam's rule:", "; ".join(f"{q}: {v}" for q, v in verdict(marks)[0].items()))
+        return
+    if not a.recording:
+        ap.error("say which recording")
+    unseen = Recording(a.recording)
+    have = counts(unseen, UNSEEN_FROM)
+    for name, n in have.items():
+        print(f"{name:<14}{n:>5} of {NEEDED[name]} needed")
+    if a.do == "open":
+        short = any(have[n] < NEEDED[n] for n in NEEDED)
+        if short and dt.datetime.now(UTC) < DEADLINE:
+            raise SystemExit("not enough cuts yet, so nothing was opened")
+        known = Known(forecast.lives(practice, practice.last_pass))
+        marks = mark(asks(unseen, UNSEEN_FROM), lambda cut: known)
+        report(marks)
+        questions, result = verdict(marks)
+        print("\n" + "; ".join(f"{q}: {v}" for q, v in questions.items()))
+        print("THE EXAM IS", "UNDECIDED: too few cuts" if short else result.upper())
+
+
+if __name__ == "__main__":
+    main()
