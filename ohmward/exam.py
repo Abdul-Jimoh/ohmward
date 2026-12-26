@@ -57,7 +57,7 @@ def off_after(recording, cut, moment):
         return o.ended > moment
     first = next((p for p in recording.passes[cut.network] if p >= moment), None)
     last = cut.versions[-1]
-    if first and cut.at(first).state == OPEN and not (last.ended and last.ended <= moment):
+    if first and (v := cut.at(first)) and v.state == OPEN and not (last.ended and last.ended <= moment):
         return True
     return None
 
@@ -191,14 +191,16 @@ def verdict(marks):
 
 
 def counts(recording, since):
-    """How many cuts can be scored. Says nothing about any one cut, or about how any forecast did."""
+    """How many cuts can be scored. Says nothing about any one cut, or about how any forecast did. A long cut counts only
+    if we could ask about it in time: some are first listed when they have already been off for hours."""
     out = dict.fromkeys(NEEDED, 0)
     for cut in recording.cuts.values():
         if cut.network == "nged" or cut.started < since or not cut.counts():
             continue
         out["settled"] += recording.outcome(cut.id).status == "settled"
-        for h in LIMITS:
-            out[f"over {h} hours"] += in_time(recording, cut.started, dt.timedelta(hours=h)) and bool(off_after(recording, cut, cut.started + dt.timedelta(hours=h)))
+    asked = asks(recording, since)
+    for h in LIMITS:
+        out[f"over {h} hours"] = len({cut.id for cut, _, _, beyond in asked if beyond[h]})
     return out
 
 

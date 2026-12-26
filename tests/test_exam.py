@@ -51,6 +51,12 @@ def test_a_cut_seen_off_after_six_hours_counts_even_if_its_end_is_lost(feed):
     assert exam.counts(feed.read(), at(-1)) == {"settled": 0, "over 3 hours": 1, "over 6 hours": 1}
 
 
+def test_a_cut_first_listed_after_three_hours_isnt_a_three_hour_case(feed):
+    feed.see(200, ukpn("LISTED-LATE"))
+    feed.passes(0, 700)
+    assert exam.counts(feed.read(), at(-1)) == {"settled": 0, "over 3 hours": 0, "over 6 hours": 1}
+
+
 def test_a_young_cut_waits_until_either_answer_could_be_known(feed):
     """Otherwise the short ones would be in and the long ones missing."""
     feed.see(0, ukpn("SHORT"))
