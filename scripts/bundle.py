@@ -1,10 +1,14 @@
 """Copy part of the live recording into data/sample so anyone can check the results.
 
-    python3 scripts/bundle.py
+    python3 scripts/bundle.py --until 2026-12-25T12:38:00+00:00
+    python3 scripts/bundle.py --until 2026-12-26T13:26:00+00:00 --out data/practice
 
+--until has no default: the recorder never stops, and copying today's cuts would spoil a test on unseen ones.
 Leaves out National Grid (no reuse terms on its feed yet), map markers that aren't cuts, and rows where only a clock
 moved. Then checks that the copy gives the same outcome for every cut as the original.
 """
+import argparse
+import datetime as dt
 import gzip
 import json
 import pathlib
@@ -14,12 +18,19 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from ohmward.timeline import Recording, _lines  # noqa: E402
 
-RAW, OUT = ROOT / "data" / "raw", ROOT / "data" / "sample"
+RAW = ROOT / "data" / "raw"
 CLOCKS = {"updatedate", "elapsedtime", "duration", "id"}
 
 
 def main():
-    until = Recording(RAW).last_pass
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--until", required=True, type=dt.datetime.fromisoformat, help="copy nothing seen after this, with its zone")
+    ap.add_argument("--out", default="data/sample")
+    a = ap.parse_args()
+    if a.until.tzinfo is None:
+        ap.error("--until needs a zone, such as +00:00")
+    OUT = ROOT / a.out
+    until = Recording(RAW, a.until).last_pass
     OUT.mkdir(parents=True, exist_ok=True)
     for old in OUT.glob("*.jsonl.gz"):
         old.unlink()
@@ -28,6 +39,8 @@ def main():
     for network in ("ukpn", "npg"):
         last = {}
         for path in sorted(RAW.glob(f"{network}-*.jsonl")):
+            if path.stem[-10:] > f"{until:%Y-%m-%d}":
+                continue
             with gzip.GzipFile(OUT / f"{path.name}.gz", "wb", mtime=0) as f:
                 for x in _lines(path):
                     row = x["row"]
