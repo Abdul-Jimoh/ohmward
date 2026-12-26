@@ -113,4 +113,5 @@ def open_sealed(folder, wait=False):
 
 def reader(folder):
     """Reads the recording as it stood at a moment, remembering the last few."""
-    return functools.lru_cache(maxsize=8)(lambda moment: Recording(folder, until=moment))
+    whole = functools.cache(lambda: Recording(folder))
+    return functools.lru_cache(maxsize=8)(lambda moment: whole().as_of(moment))

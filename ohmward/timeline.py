@@ -12,12 +12,14 @@ and for all of them:
   * A row that leaves while the cut is open is "can't tell", never an end.
   * If our recorder was off for more than MAX_GAP around the moment a cut turned to restored, it is "can't tell".
 """
+import bisect
+import copy
 import datetime as dt
 import gzip
 import json
 import pathlib
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from zoneinfo import ZoneInfo
 
 UTC = dt.timezone.utc
@@ -171,6 +173,18 @@ class Recording:
                     new = Version(seen, **version)
                 if not versions or _facts(versions[-1]) != _facts(new):
                     versions.append(new)
+
+    def as_of(self, moment):
+        """The same as reading the files again with until=moment, without the wait."""
+        past = copy.copy(self)
+        past.until = moment if self.until is None else min(moment, self.until)
+        past.passes = {n: p[:bisect.bisect_right(p, past.until)] for n, p in self.passes.items()}
+        past.cuts = {}
+        for cut in self.cuts.values():
+            seen = [v for v in cut.versions if v.seen <= past.until]
+            if seen:
+                past.cuts[cut.id] = replace(cut, versions=seen)
+        return past
 
     @property
     def last_pass(self):

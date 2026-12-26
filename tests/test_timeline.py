@@ -1,4 +1,9 @@
+import datetime as dt
+import pathlib
+
 from conftest import at, npg, ukpn
+
+from ohmward.timeline import Recording
 
 
 def test_a_restored_cut_settles_after_an_hour(feed):
@@ -85,6 +90,15 @@ def test_nothing_after_the_cutoff_is_read(feed):
     r = feed.read(until=80)
     assert [v.state for v in r.cuts["INCD-1"].versions] == ["open"]
     assert r.last_pass <= at(80)
+
+
+def test_looking_back_gives_what_reading_only_the_past_gives():
+    sample = pathlib.Path(__file__).parent.parent / "data" / "sample"
+    whole = Recording(sample)
+    for hours in (1, 6, 12):
+        moment = whole.passes["ukpn"][0] + dt.timedelta(hours=hours)
+        past, read = whole.as_of(moment), Recording(sample, until=moment)
+        assert past.cuts == read.cuts and past.passes == read.passes and past.until == read.until
 
 
 def test_a_half_written_line_is_skipped(feed):
