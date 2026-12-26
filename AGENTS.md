@@ -8,23 +8,27 @@ Ohmward is a Bittensor subnet. Miners forecast when power cuts that are off now 
 |---|---|
 | `recorder/record.py` | Polls three UK power-cut feeds every 3 minutes, writes one line per change to `data/raw/` |
 | `ohmward/timeline.py` | Raw lines to one timeline per cut. The rules for "ended" and "can't tell" are in its docstring |
-| `ohmward/forecast.py` | The published reference forecast, and the example miner's model |
+| `ohmward/forecast.py` | The published reference forecast, and the chances given to the reference and the company in the exam |
+| `ohmward/model.py` | The example miner's model: when a cut ends, and whether it lasts beyond 3 and 6 hours |
+| `ohmward/exam.py` | The test on unseen cuts. The pass rule is in its docstring and in `verdict()` |
 | `ohmward/scoring.py` | The pay rule. A pure function of rounds, answers and recording |
 | `ohmward/rounds.py` | Round files, sealing and opening answers (timelock encryption, public drand beacon) |
 | `ohmward/miner.py` | FastAPI miner: signed requests in, sealed answers out, fingerprint on chain |
 | `ohmward/validator.py` | `open` a round, `score` rounds, set weights |
 | `ohmward/chain.py`, `ohmward/localnet.py` | Chain calls; sets up a subnet on a local chain |
 | `ohmward/replay.py`, `ohmward/measure.py` | Replay recorded cuts through the pay rule; measure the networks' own estimates |
-| `data/sample/` | Part of the recording, bundled so results can be checked. Made by `scripts/bundle.py` |
+| `data/sample/` | The first 15 hours of the recording, which the two live rounds are scored on. Made by `scripts/bundle.py` |
+| `data/practice/` | The recording to 26 December, 13:24 UTC. The reference and the model were chosen on it |
 | `data/rounds/` | Rounds that were sealed live. `sealed.json` can be decrypted by anyone |
 
 ## Commands
 
-Python 3.10 to 3.14. The first three need nothing installed: they use only the standard library.
+Python 3.10 to 3.14. The first four need nothing installed: they use only the standard library.
 
 ```
 python3 -m ohmward.replay        # past rounds on recorded cuts: example miners, cheats, the company's estimate
 python3 -m ohmward.measure       # how far off the networks' own estimates are
+python3 -m ohmward.exam practice # the model against the company's estimate and the reference, on held-out parts of data/practice
 python3 -m ohmward.validator score --recording data/sample
 
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
@@ -47,6 +51,10 @@ scripts/local.sh down
 | It doesn't matter when a validator does the sums, and two agree | `::test_the_sums_dont_depend_on_when_they_are_done`, `::test_two_validators_with_one_recording_agree` |
 | Tiny cuts, and cuts already over at the lock, don't count | `::test_tiny_cuts_and_cuts_that_ended_before_the_lock_dont_count` |
 | A recording gap is never read as a restoration | `tests/test_timeline.py`, the three `gap` tests |
+| A cut off on both sides of a gap was still off, in new rounds only | `tests/test_scoring.py::test_a_cut_off_on_both_sides_of_a_gap_was_still_off`, `::test_the_published_rounds_keep_the_rule_they_were_published_under` |
+| Repeating the company's estimate loses on the practice recording | `tests/test_forecast.py::test_on_the_practice_recording_the_reference_is_never_worse_than_the_company_estimate` |
+| The model is only slightly better than the reference | `python3 -m ohmward.exam practice` |
+| The pass rule, and that luck or guessing short doesn't pass | `tests/test_exam.py` |
 | Late, altered, mistimed or junk answers are refused, and none of them can end the round | `tests/test_exchange.py` |
 | Nobody can open an answer early | `tests/test_exchange.py::test_a_sealed_answer_is_accepted_and_nobody_can_open_it_early` |
 | The live rounds' scores | `python3 -m ohmward.validator score --recording data/sample` |
@@ -55,8 +63,10 @@ scripts/local.sh down
 ## Known limits
 
 - A local chain paused for hours falls behind the drand beacon and can't reveal weights for a long time. Run `scripts/local.sh down` and `up` before `score`.
-- The reference forecast is worse than the networks' unshifted estimates in the replay, so repeating a public estimate earns pay. `python3 -m ohmward.replay` shows it in the `company-estimate` row. In the two live rounds the two were level.
-- With `--horizon 240 --every 30`, `always-late` earns the most, for the same reason.
+- No example miner clearly beats the reference: -0.8 minutes in the default replay, +1.7 with `--horizon 240 --every 30`.
+- The reference was chosen on `data/practice`, so its lead over the company's estimate there is flattering. On `data/sample` alone, with `--horizon 240 --every 30`, `always-late` still earns the most.
+- The two live rounds were made with the first reference and first example miner. Both are in the git history at 1d6852d.
+- `Recording` ends for Northern Powergrid can't be trusted when the recorder was down at the time; `forecast.lives` treats them as "at least this long".
 - Local chain only. `sealed.json` records the block each fingerprint was in, but those chains ran on the author's machine (the two rounds were on two different local chains, and the first is gone), so it is not independent proof of time.
 - One validator has run. Agreement between two is tested on the scoring function, not on a network.
 - `//Name` keys are public development keys. `chain.refuse_dev_key` stops them being used off a local chain.
