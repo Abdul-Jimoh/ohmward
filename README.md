@@ -85,7 +85,7 @@ The example miner lost the first round and won the second. The copy had to split
 
 Repeating the power company's public estimate used to earn pay. The reason: we learned the "usual error" from cuts that had ended, then used it on cuts still running, and those tend to run longer. The new reference compares a cut only with past cuts that had lasted as long, and counts the ones still running.
 
-The pay rule replayed over the 40-hour recording, 30 overlapping rounds, 75 different cuts that count:
+The pay rule replayed over the 40-hour recording, 25 overlapping rounds, 67 different cuts that count:
 
 | Miner | Minutes closer than the reference | Share of pay |
 |---|---|---|

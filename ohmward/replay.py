@@ -7,6 +7,7 @@ power companies published later. Because the outcomes already exist, a replay te
 that a forecast was made in advance. The rounds in data/rounds/ are: their answers were sealed first.
 """
 import argparse
+import collections
 import datetime as dt
 
 from . import forecast, model, rounds, scoring
@@ -59,9 +60,11 @@ def main():
     done, board = replay(a.recording, *(dt.timedelta(minutes=m) for m in (a.every, a.warmup, a.horizon)))
     if not done:
         raise SystemExit("the recording is too short to replay")
-    c = board["counts"]
-    distinct = {k for r in board["rounds"].values() for k, o in r["outcomes"].items() if "ended" in o}
-    print(f"{len(done)} round{'s' * (len(done) != 1)} on recorded cuts, opened {done[0][0]['opened_at'][:16]} to {done[-1][0]['opened_at'][:16]} UTC")
+    paid = [r["outcomes"] for r in board["rounds"].values() if r["closed"]]
+    c = collections.Counter(o["status"] for outcomes in paid for o in outcomes.values())
+    distinct = {k for outcomes in paid for k, o in outcomes.items() if "ended" in o}
+    print(f"{len(paid)} round{'s' * (len(paid) != 1)} on recorded cuts, opened {done[0][0]['opened_at'][:16]} to {done[-1][0]['opened_at'][:16]} UTC"
+          + (f" ({len(done) - len(paid)} more pay nothing: we weren't recording when they closed)" if len(paid) < len(done) else ""))
     print(f"each miner was asked {sum(c.values())} times about {len(distinct)} different cuts that count: "
           f"{c['ended']} ended in time, {c['outlasted']} outlasted the horizon, {c['void']} don't count\n")
     print(f"{'miner':<18}{'minutes closer than the reference':>34}{'share of pay':>15}")
