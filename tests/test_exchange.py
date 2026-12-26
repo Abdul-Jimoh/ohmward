@@ -94,6 +94,14 @@ def test_miners_only_answer_validators_who_signed_this_request_for_them(world):
     assert world.http.post("/round", content=rounds.body(world.round)).status_code == 401
 
 
+def test_a_miner_reads_nothing_recorded_after_the_round_opened(world, monkeypatch):
+    read = []
+    real = miner.Recording
+    monkeypatch.setattr(miner, "Recording", lambda folder, until=None: read.append(until) or real(folder, until))
+    assert ask(world).status_code == 200
+    assert read == [at(30)]
+
+
 def test_late_answers_are_refused(world):
     sealed = ask(world).json()["sealed"]
     assert check(world, arrived(sealed, minute=33))["why"] == "arrived after the lock"

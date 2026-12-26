@@ -47,3 +47,17 @@ def test_on_the_practice_recording_the_reference_is_never_worse_than_the_company
     for horizon, every in ((480, 60), (480, 30), (240, 30), (240, 60)):
         _, board = replay.replay(ROOT / "data" / "practice", *(dt.timedelta(minutes=m) for m in (every, 60, horizon)))
         assert board["miners"]["company-estimate"]["minutes_closer"] < 0
+
+
+def test_a_replayed_miner_sees_nothing_recorded_after_its_round_opened(monkeypatch):
+    real, seen = replay.model.ends, []
+
+    def ends(past, recording, moment):
+        seen.append(max(v.seen for c in recording.cuts.values() for v in c.versions) <= moment
+                    and max(last for _, last, _ in past) <= moment)
+        return real(past, recording, moment)
+
+    monkeypatch.setattr(replay.model, "ends", ends)
+    minutes = lambda m: dt.timedelta(minutes=m)
+    replay.replay(ROOT / "data" / "practice", minutes(480), minutes(60), minutes(480))
+    assert seen and all(seen)

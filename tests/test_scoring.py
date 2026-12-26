@@ -122,6 +122,13 @@ def test_a_cut_off_after_the_horizon_counts_even_if_its_end_is_lost(feed):
     assert outcome_after_a_gap(feed, rules=2, back=512) == "outlasted"
 
 
+def test_an_end_published_before_the_horizon_beats_a_late_look(feed):
+    """First look after the gap still says off, but the network then says it had ended before the horizon."""
+    feed.see(0, ukpn("C", estimate=200))
+    feed.see(563, ukpn("C", "Restored", estimate=200, restored=505))
+    assert outcome_after_a_gap(feed, rules=2) == "void"
+
+
 def test_answering_only_easy_cuts_takes_nothing_from_the_miner_who_answered_all(day):
     good = {"A": at(110), "B": at(200), "C": at(210)}
     m = board(day, {"good": good, "easy": {"C": at(210)}})["miners"]
