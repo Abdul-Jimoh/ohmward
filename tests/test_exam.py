@@ -33,7 +33,8 @@ def test_every_ask_counts_the_same_so_guessing_short_doesnt_win():
     """Ninety short cuts asked about once, ten long ones asked about twenty times. The model guesses short."""
     short = {f"S{i}": {"company": 20, "shifted": 20, "reference": 20, "model": 10, "asks": 1} for i in range(90)}
     long = {f"L{i}": {"company": 200, "shifted": 200, "reference": 200, "model": 400, "asks": 20} for i in range(10)}
-    assert exam.better(short | long, "reference")[0] < 0
+    saved, sure = exam.better(short | long, "reference")
+    assert saved < 0 and sure < 0.05
 
 
 def test_ahead_by_luck_is_undecided():
@@ -49,6 +50,34 @@ def test_a_cut_seen_off_after_six_hours_counts_even_if_its_end_is_lost(feed):
     asked = exam.asks(feed.read())
     assert asked[0][3] == {3: True, 6: True}
     assert exam.counts(feed.read(), at(-1)) == {"settled": 0, "over 3 hours": 1, "over 6 hours": 1}
+
+
+def test_short_cuts_arent_dropped_where_long_ones_are_kept(feed):
+    """We lost the internet while SHORT came back. Its exact end is unknown, but it was plainly over by three hours."""
+    feed.see(0, ukpn("SHORT"))
+    feed.see(0, ukpn("LONG"))
+    feed.passes(0, 100)
+    feed.see(150, ukpn("SHORT", "Restored", restored=140))
+    feed.passes(150, 700)
+    asked = exam.asks(feed.read())
+    assert {(cut.id, beyond[3]) for cut, moment, _, beyond in asked if moment < at(100)} == {("SHORT", False), ("LONG", True)}
+
+
+def test_a_gap_when_the_question_closes_drops_long_and_short_alike(feed):
+    feed.see(0, ukpn("SHORT"))
+    feed.see(0, ukpn("LONG"))
+    feed.see(60, ukpn("SHORT", "Restored", restored=60))
+    feed.passes(0, 200)
+    feed.passes(300, 700)  # the three-hour question closes at 255
+    assert {beyond[3] for *_, beyond in exam.asks(feed.read())} == {None}
+
+
+def test_a_cut_that_reopens_long_after_the_question_closed_doesnt_change_the_answer(feed):
+    feed.see(0, ukpn("C"))
+    feed.see(170, ukpn("C", "Restored", restored=170))
+    feed.see(400, ukpn("C"))
+    feed.passes(0, 900)
+    assert {beyond[3] for _, moment, _, beyond in exam.asks(feed.read()) if moment < at(170)} == {False}
 
 
 def test_a_cut_first_listed_after_three_hours_isnt_a_three_hour_case(feed):
@@ -117,3 +146,20 @@ def test_too_few_cuts_opens_nothing(monkeypatch, capsys):
     with pytest.raises(SystemExit, match="not enough"):
         open_exam(monkeypatch, 9999, 5, 5)
     assert "minutes off" not in capsys.readouterr().out
+
+
+def test_nothing_recorded_after_the_last_day_is_read(monkeypatch, capsys):
+    read = []
+    monkeypatch.setattr(exam, "Recording", lambda folder, until=None: read.append((folder, until)) or Recording(folder, until))
+    with pytest.raises(SystemExit):
+        open_exam(monkeypatch, 9999, 5, 5)
+    assert read[-1][1] == exam.LAST_MOMENT == dt.datetime(2027, 1, 6, tzinfo=exam.UTC)
+
+
+def test_practice_never_forecasts_a_cut_with_what_that_cut_did(monkeypatch):
+    class Honest(exam.Known):
+        def ends(self, cut, moment):
+            assert cut.id not in {c.id for c, *_ in self.past}
+            return super().ends(cut, moment)
+    monkeypatch.setattr(exam, "Known", Honest)
+    assert exam.held_out(Recording("data/practice"))["end"]

@@ -59,8 +59,9 @@ def rate(weights, s, a, b):
 def lessons(past):
     """(features, hours watched, ended here) from [(cut, last known off, whether it ended then)].
 
-    A cut counts once in each stretch it reaches, shared among the asks made before then. Sharing among all of its asks
-    looks the same, but short cuts have fewer, so it would weigh a cut by how it turned out and teach guessing short.
+    A cut counts about once in each stretch it reaches, shared among the asks made by the stretch's start. (Asks made
+    during a stretch add a little: an end weighs 1.1 on average.) Sharing among all of its asks looks the same, but short
+    cuts have fewer, so it would weigh a cut by how it turned out and teach guessing short.
     """
     out = []
     for cut, last, ended in past:

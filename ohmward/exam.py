@@ -1,6 +1,6 @@
 """The test that decides whether a model is worth paying for, on power cuts nobody here has looked at.
 
-    python3 -m ohmward.exam count --recording FOLDER      how many cuts the unseen recording has. No outcomes, no errors
+    python3 -m ohmward.exam count --recording FOLDER      how many cuts the unseen recording has. Nothing about any one cut or forecast
     python3 -m ohmward.exam practice                      the same sums inside the practice recording, held out in turn
     python3 -m ohmward.exam open --recording FOLDER       the exam. Meant to be run once
 
@@ -24,16 +24,19 @@ until 26 December, when only the number of unseen cuts was known (10): in a simu
 miss a real gain of the size seen there about three times in four, and 400 about one time in five. 5 January is the last
 day recorded for it. If there are still too few cuts then, the result is undecided.
 
-THE MODEL IS FROZEN: FROZEN is a fingerprint of what every forecast here says about the practice cuts. If the model, a
-rival or the practice recording changes, it no longer matches and the exam won't open.
+THE MODEL IS FROZEN: FROZEN is a fingerprint of model.py, forecast.py and the practice recording, byte for byte, and of
+every forecast and answer on the practice cuts. If one changes, it no longer matches and the exam won't open. It doesn't
+cover the pass rule itself (NEEDED, SURE, RIVALS, LAST_MOMENT): the git history does.
 """
 import argparse
+import copy
 import datetime as dt
 import hashlib
+import pathlib
 import random
 
 from . import forecast, model, scoring
-from .timeline import OPEN, UTC, Recording
+from .timeline import MAX_GAP, OPEN, RESTORED, UTC, Recording
 
 UNSEEN_FROM = dt.datetime(2026, 12, 26, 13, 26, tzinfo=UTC)
 ASK_EVERY = dt.timedelta(minutes=30)
@@ -42,7 +45,7 @@ NEEDED = {"settled": 400, "over 3 hours": 25, "over 6 hours": 15}
 DRAWS = 4000
 SURE = 0.90
 LAST_MOMENT = dt.datetime(2027, 1, 6, tzinfo=UTC)  # the end of 5 January; nothing recorded later is read
-FROZEN = "eecd2f270d3f8965"  # 26 December 2026
+FROZEN = "2ad9974c97b3dd5c"  # 26 December 2026
 RIVALS = {"end": ("company", "shifted", "reference"), "beyond": ("company", "reference")}
 
 
@@ -50,21 +53,35 @@ def clip(t, ask):
     return min(max(t, ask), ask + scoring.HORIZON)
 
 
-def off_after(recording, cut, moment):
-    """Was the cut off at a moment? True, False, or None if the record can't say."""
-    o = recording.outcome(cut.id)
-    if o.status == "settled":
-        return o.ended > moment
-    first = next((p for p in recording.passes[cut.network] if p >= moment), None)
-    last = cut.versions[-1]
-    if first and (v := cut.at(first)) and v.state == OPEN and not (last.ended and last.ended <= moment):
-        return True
-    return None
+def alone(recording, cut, moment):
+    """The recording as it stood at a moment, with only this cut in it."""
+    small = copy.copy(recording)
+    small.cuts = {cut.id: cut}
+    return small.as_of(moment)
 
 
-def in_time(recording, ask_or_start, ahead):
-    """Has enough passed for either answer to be known? Otherwise long cuts would go missing and short ones wouldn't."""
-    return ask_or_start + ahead + scoring.SETTLING <= recording.last_pass
+def settle(recording, cut, ask, limit):
+    """(was it still off at the limit, when it ended) by the pay rule, for one ask. None where the record can't say.
+
+    The record is read as it stood when a round with this horizon would close, so long and short cuts get the same wait.
+    One thing goes beyond the pay rule: if the network said "restored" by the limit but we lost the exact end, the answer
+    is still "not off". Dropping those would lose short cuts and keep long ones, which rewards guessing long. The end
+    question can't be mended that way, so there a gap still loses some cuts that ended in it.
+    """
+    closes = limit + scoring.SETTLING
+    if recording.last_pass < closes:
+        return None, None
+    then = alone(recording, cut, closes)
+    if not then.cuts or then.last_pass < closes - MAX_GAP:
+        return None, None
+    o = scoring.outcomes({"locks_at": ask.isoformat(), "horizon_at": limit.isoformat(), "closes_at": closes.isoformat(),
+                          "rules": scoring.RULES, "cuts": [cut.id]}, then)[cut.id]
+    if "ended" in o:
+        return o["status"] == "outlasted", dt.datetime.fromisoformat(o["ended"])
+    versions = then.cuts[cut.id].versions
+    run = next((v for i, v in enumerate(versions) if v.state == RESTORED and all(w.state != OPEN for w in versions[i:])), None)
+    back = run and (run.seen <= limit or (run.ended and run.ended <= limit))
+    return (False if back else None), None
 
 
 def asks(recording, since=None):
@@ -78,16 +95,11 @@ def asks(recording, since=None):
         while moment <= cut.versions[-1].seen or (cut.versions[-1].state == OPEN and moment <= recording.last_pass):
             v = cut.at(moment)
             if v.state == OPEN and not (o.status == "settled" and o.ended <= moment):
-                end = None
-                if in_time(recording, moment, scoring.HORIZON):
-                    if off_after(recording, cut, moment + scoring.HORIZON):
-                        end = moment + scoring.HORIZON
-                    elif o.status == "settled":
-                        end = o.ended
+                _, end = settle(recording, cut, moment, moment + scoring.HORIZON)
                 beyond = {}
                 for h in LIMITS:
                     limit = cut.started + dt.timedelta(hours=h)
-                    beyond[h] = off_after(recording, cut, limit) if moment < limit and in_time(recording, cut.started, dt.timedelta(hours=h)) else None
+                    beyond[h] = settle(recording, cut, moment, limit)[0] if moment < limit else None
                 out.append((cut, moment, end, beyond))
             moment += ASK_EVERY
     return out
@@ -113,12 +125,14 @@ class Known:
 
 
 def fingerprint(known, asked):
-    """The same for the same forecasts, on any machine: ends to the minute, chances to three decimals."""
-    said = []
-    for cut, moment, _, beyond in asked:
+    """The same for the same files, on any machine: ends to the minute, chances to three decimals."""
+    here = pathlib.Path(__file__).parent
+    files = [here / "model.py", here / "forecast.py", *sorted((here.parent / "data" / "practice").iterdir())]
+    said = [hashlib.sha256(f.read_bytes()).hexdigest() for f in files if not f.name.startswith(".")]
+    for cut, moment, end, beyond in asked:
         ends = [f"{k} {t:%d %H:%M}" for k, t in known.ends(cut, moment).items()]
         chances = [f"{h} {k} {p:.3f}" for h in beyond if moment < cut.started + dt.timedelta(hours=h) for k, p in known.chances(cut, moment, h).items()]
-        said.append(f"{cut.id} {moment:%d %H:%M} " + ", ".join(ends + chances))
+        said.append(f"{cut.id} {moment:%d %H:%M} {end} {beyond} " + ", ".join(ends + chances))
     return hashlib.sha256("\n".join(sorted(said)).encode()).hexdigest()[:16]
 
 
@@ -191,8 +205,9 @@ def verdict(marks):
 
 
 def counts(recording, since):
-    """How many cuts can be scored. Says nothing about any one cut, or about how any forecast did. A long cut counts only
-    if we could ask about it in time: some are first listed when they have already been off for hours."""
+    """How many cuts there are. Says nothing about any one cut, or about how any forecast did. A few settled cuts are never
+    scored: they ended before the first half hour we ask at, or a gap hid the answer (on practice, 61 of 70 were scored).
+    A long cut counts only if we could ask about it in time: some are first listed when already off for hours."""
     out = dict.fromkeys(NEEDED, 0)
     for cut in recording.cuts.values():
         if cut.network == "nged" or cut.started < since or not cut.counts():
