@@ -5,7 +5,8 @@
     python3 -m ohmward.exam open --recording FOLDER       the exam. Meant to be run once
 
 Every half hour we ask about each cut that is off, and every ask counts the same, as in the pay rule. Averaging a cut's
-asks first would give the short cuts more weight per ask, which rewards guessing short. All forecasts, the reference included, know only the practice recording, which stops where the unseen cuts start.
+asks first would give the short cuts more weight per ask, which rewards guessing short. All forecasts, the reference
+included, know only the practice recording, which stops where the unseen cuts start.
 
 WHAT COUNTS AS A PASS, written before the unseen recording was opened:
 
@@ -16,7 +17,12 @@ WHAT COUNTS AS A PASS, written before the unseen recording was opened:
 
   A question is passed if that holds and, against each rival, still holds in SURE of the redraws of the cuts (for the
   second question, over both limits together). The exam is passed if either question is. It is failed if the model is
-  behind some rival on both. Anything between is undecided, and so is an exam opened on DEADLINE with too few cuts.
+  behind some rival on both. Anything between is undecided.
+
+WHEN IT IS OPENED: once there are 400 settled cuts, 25 cuts that lasted over 3 hours and 15 over 6. It was 100 settled
+until 26 December, when only the number of unseen cuts was known (10): in a simulation from the practice cuts, 100 would
+miss a real gain of the size seen there about three times in four, and 400 about one time in five. 5 January is the last
+day recorded for it. If there are still too few cuts then, the result is undecided.
 """
 import argparse
 import datetime as dt
@@ -28,10 +34,10 @@ from .timeline import MIN_CUSTOMERS, OPEN, UTC, Recording
 UNSEEN_FROM = dt.datetime(2026, 12, 26, 13, 26, tzinfo=UTC)
 ASK_EVERY = dt.timedelta(minutes=30)
 LIMITS = (3, 6)  # hours
-NEEDED = {"settled": 100, "over 3 hours": 25, "over 6 hours": 15}
+NEEDED = {"settled": 400, "over 3 hours": 25, "over 6 hours": 15}
 DRAWS = 4000
 SURE = 0.90
-DEADLINE = dt.datetime(2026, 12, 31, tzinfo=UTC)
+LAST_MOMENT = dt.datetime(2027, 1, 6, tzinfo=UTC)  # the end of 5 January; nothing recorded later is read
 RIVALS = {"end": ("company", "shifted", "reference"), "beyond": ("company", "reference")}
 
 
@@ -177,6 +183,11 @@ def counts(recording, since):
     return out
 
 
+def refuses(have, now):
+    """Too early to open: too few cuts, and more may still come."""
+    return now < LAST_MOMENT and any(have[n] < NEEDED[n] for n in NEEDED)
+
+
 def held_out(recording, blocks=6):
     """Marks inside one recording: each block of time is forecast by what the others teach."""
     past = forecast.lives(recording, recording.last_pass)
@@ -200,13 +211,13 @@ def main():
         return
     if not a.recording:
         ap.error("say which recording")
-    unseen = Recording(a.recording)
+    unseen = Recording(a.recording, until=LAST_MOMENT)
     have = counts(unseen, UNSEEN_FROM)
     for name, n in have.items():
         print(f"{name:<14}{n:>5} of {NEEDED[name]} needed")
     if a.do == "open":
         short = any(have[n] < NEEDED[n] for n in NEEDED)
-        if short and dt.datetime.now(UTC) < DEADLINE:
+        if refuses(have, dt.datetime.now(UTC)):
             raise SystemExit("not enough cuts yet, so nothing was opened")
         known = Known(forecast.lives(practice, practice.last_pass))
         marks = mark(asks(unseen, UNSEEN_FROM), lambda cut: known)

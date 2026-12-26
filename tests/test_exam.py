@@ -1,3 +1,5 @@
+import datetime as dt
+
 from conftest import at, ukpn
 
 from ohmward import exam
@@ -59,3 +61,12 @@ def test_cuts_from_before_the_unseen_period_are_left_out(feed):
     feed.see(0, ukpn("OLD", received=-5))
     feed.passes(0, 700)
     assert exam.asks(feed.read(), since=at(0)) == []
+
+
+def test_the_exam_stays_shut_until_there_are_enough_cuts_or_the_last_day_is_over():
+    enough = {"settled": 400, "over 3 hours": 25, "over 6 hours": 15}
+    before, after = exam.LAST_MOMENT - dt.timedelta(minutes=1), exam.LAST_MOMENT
+    assert not exam.refuses(enough, before)
+    for name in enough:
+        assert exam.refuses(enough | {name: enough[name] - 1}, before)
+        assert not exam.refuses(enough | {name: 0}, after)
