@@ -52,7 +52,7 @@ Phone networks, cold stores and generator-hire firms face the same choice. We ha
 | Answer only the easy cuts | Each blank costs 60 minutes, so it is worse than repeating the reference |
 | Copy another miner | Their answer is sealed until the round has locked, and a sealed answer names its miner and round |
 | Run the same model under many names | Answers that typically score within 2 minutes of each other share one payment. **Not solved:** moving each name's answers by 3 minutes gets round it |
-| Always say "soon" or "late" | A round pays only once it closes, so long cuts can't be left out. In our eight-hour rounds both lose to the reference on the 40-hour recording. In four-hour rounds "late" still earns a little, which is one reason we use eight |
+| Always say "soon" or "late" | A round pays only once it closes, so long cuts can't be left out. In our eight-hour rounds both lose to the reference on the 40-hour recording. In four-hour rounds opened every half hour, "late" takes the largest share of the pay (37%), which is one reason we use eight |
 | Phone in a fake fault | Cuts with fewer than 3 customers don't count. Northern Powergrid also lists customers it only predicts are off, dozens from a single call, so there a cut needs 3 confirmed customers or 3 calls too. **Not solved:** repeat calls add up (we saw 4 calls about a cut with 2 customers), so one person could ring three times. UK Power Networks doesn't say whether its counts are confirmed |
 | Edit an answer after the lock | It no longer matches its fingerprint on chain |
 
@@ -96,7 +96,7 @@ The pay rule replayed over the 40-hour recording, 25 overlapping rounds, 67 diff
 | Always "late" | -46.2 | 0% |
 | Always "soon" | -129.8 | 0% |
 
-Repeating the company's estimate now loses, in eight-hour and four-hour rounds alike. We chose the reference on this same recording, so new cuts could still go the other way: redrawing the cuts at random, the company's estimate came out ahead about one time in five in eight-hour rounds, and one in nine in four-hour ones.
+Repeating the company's estimate now loses, in eight-hour and four-hour rounds alike. We chose the reference on this same recording, so new cuts could still go the other way: redrawing the cuts at random, the company's estimate came out ahead about one time in five with hourly rounds, as in this table, and one in three with a round every half hour. With four-hour rounds it was about one in ten.
 
 ### Can a model beat it?
 
@@ -112,7 +112,7 @@ This is the question that decides the project, and **we don't know yet**. Our ex
 
 We also tried the weather: forecast wind, gusts and rain near each cut, using only forecasts already issued when we asked. It didn't help, and wind made the end time worse. The 40 hours were calm, with no lightning near any cut, so this says nothing about storms. The weather data isn't in this repo; it was the German weather service's ICON-D2 forecast, from [Open-Meteo.com](https://open-meteo.com/).
 
-So a second recorder has been running since 26 December, and nobody looks at its outcomes until 400 cuts have settled, or 5 January is over. What counts as a pass was written down first, at the top of [exam.py](ohmward/exam.py), and the code gives the verdict. The model is frozen: if it, the reference or the practice recording changes, the exam won't open.
+So a second recorder has been running since 26 December, and nobody looks at its outcomes until it has 400 settled cuts, 25 that lasted over 3 hours and 15 over 6, or 5 January is over. What counts as a pass was written down first, at the top of [exam.py](ohmward/exam.py), and the code gives the verdict. The model is frozen: if it, the reference or the practice recording changes, the exam won't open.
 
 ## Check our live rounds
 
@@ -151,7 +151,7 @@ Tests: `.venv/bin/python -m pytest -q` after `up` has made the environment. The 
 - No model that clearly beats the reference, and the evidence is thin: 40 hours over a quiet holiday. The test on unseen cuts comes next.
 - Miners are asked when a cut will end. The question about lasting beyond 3 and 6 hours is only in the test so far, not in the rounds.
 - One owner can still be paid several times, by nudging one model's answers a few minutes per name or by guessing many different ways. In our review, four names 3 minutes apart were each paid in full. This is the biggest hole in the pay rule.
-- An hour's wait misses some reopened cuts: of the first 109 we saw restored, three reopened later than that, after 69, 111 and 195 minutes.
+- An hour's wait misses some reopened cuts. Of the 237 we saw restored in the 40 hours, eleven reopened after more than an hour, some of them more than once. The longest we watched all the way took 249 minutes.
 
 ## Data, credits and reuse
 
