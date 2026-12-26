@@ -2,7 +2,7 @@
 import datetime as dt
 from statistics import median
 
-from .timeline import MAX_GAP, MIN_CUSTOMERS, OPEN, RESTORED, UTC
+from .timeline import MAX_GAP, OPEN, RESTORED, UTC
 
 SOONEST = dt.timedelta(minutes=15)  # a cut that is still open can't have ended yet
 NO_ESTIMATE = dt.timedelta(minutes=120)
@@ -123,7 +123,7 @@ def _lasted(past, cut, age, limit):
     """[(past cut, did it last beyond the limit)] for cuts that lasted this long and whose answer is known."""
     return [(c, last - c.started > limit) for c, last, ended in past
             if c.id != cut.id and last - c.started > age and (ended or last - c.started > limit)
-            and max(v.customers for v in c.versions) >= MIN_CUSTOMERS]
+            and c.counts()]
 
 
 def usual_chance(past, cut, moment, hours):

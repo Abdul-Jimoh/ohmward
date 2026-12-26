@@ -52,8 +52,8 @@ Phone networks, cold stores and generator-hire firms face the same choice. We ha
 | Answer only the easy cuts | Each blank costs 60 minutes, so it is worse than repeating the reference |
 | Copy another miner | Their answer is sealed until the round has locked, and a sealed answer names its miner and round |
 | Run the same model under many names | Answers that typically score within 2 minutes of each other share one payment. **Not solved:** moving each name's answers by 3 minutes gets round it |
-| Always say "soon" or "late" | A round pays only once it closes, so long cuts can't be left out. Both lose to the reference on our 40-hour recording, though "late" only just does in four-hour rounds |
-| Phone in a fake fault | Cuts with fewer than 3 customers don't count. **Not solved:** we include customers the company only predicts are off, and at Northern Powergrid one call can predict dozens |
+| Always say "soon" or "late" | A round pays only once it closes, so long cuts can't be left out. In our eight-hour rounds both lose to the reference on the 40-hour recording. In four-hour rounds "late" still earns a little, which is one reason we use eight |
+| Phone in a fake fault | Cuts with fewer than 3 customers don't count. Northern Powergrid also lists customers it only predicts are off, dozens from a single call, so there a cut needs 3 confirmed customers or 3 calls too. **Not solved:** repeat calls add up (we saw 4 calls about a cut with 2 customers), so one person could ring three times. UK Power Networks doesn't say whether its counts are confirmed |
 | Edit an answer after the lock | It no longer matches its fingerprint on chain |
 
 ### When is a cut over?
@@ -90,13 +90,13 @@ The pay rule replayed over the 40-hour recording, 30 overlapping rounds, 75 diff
 | Miner | Minutes closer than the reference | Share of pay |
 |---|---|---|
 | The reference | 0.0 | 0% |
-| Example miner | -0.8 | 0% |
-| The company's estimate, unchanged | -8.8 | 0% |
-| Only the easy cuts | -35.2 | 0% |
-| Always "late" | -51.2 | 0% |
-| Always "soon" | -128.1 | 0% |
+| Example miner | -0.4 | 0% |
+| The company's estimate, unchanged | -9.6 | 0% |
+| Only the easy cuts | -35.8 | 0% |
+| Always "late" | -46.2 | 0% |
+| Always "soon" | -129.8 | 0% |
 
-Repeating the company's estimate now loses, in eight-hour and four-hour rounds alike. We chose the reference on this same recording, so new cuts could still go the other way: redrawing the cuts at random, the company's estimate came out ahead about one time in three in eight-hour rounds, and one in ten in four-hour ones.
+Repeating the company's estimate now loses, in eight-hour and four-hour rounds alike. We chose the reference on this same recording, so new cuts could still go the other way: redrawing the cuts at random, the company's estimate came out ahead about one time in five in eight-hour rounds, and one in nine in four-hour ones.
 
 ### Can a model beat it?
 
@@ -104,9 +104,9 @@ This is the question that decides the project, and **we don't know yet**. Our ex
 
 | | Company's estimate | Reference | Our model |
 |---|---|---|---|
-| When it ends, minutes off | 147.4 | 135.3 | 134.3 |
-| Lasts beyond 3 hours, squared error of the chance | 0.203 | 0.195 | 0.193 |
-| Lasts beyond 6 hours, squared error of the chance | 0.172 | 0.175 | 0.167 |
+| When it ends, minutes off | 150.8 | 136.1 | 135.6 |
+| Lasts beyond 3 hours, squared error of the chance | 0.203 | 0.198 | 0.196 |
+| Lasts beyond 6 hours, squared error of the chance | 0.173 | 0.177 | 0.168 |
 
 *Lower is better.* The model beats the company's estimate, but it is level with the reference on the end time and only slightly ahead on long cuts. We also picked the model on this recording, which flatters it.
 

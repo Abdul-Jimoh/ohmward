@@ -17,7 +17,7 @@ import datetime as dt
 import math
 
 from .forecast import SOONEST, company_chance, guess, lives, minute, usual_chance
-from .timeline import LONDON, MIN_CUSTOMERS, OPEN, Recording
+from .timeline import LONDON, OPEN, Recording
 
 EDGES = [x / 2 for x in range(9)] + [5, 6, 7, 8, 10, 12, 15, 18, 24, 36, 48]  # hours into a cut
 ASK_EVERY = dt.timedelta(minutes=60)  # moments in a past cut's life it is taught at
@@ -63,7 +63,7 @@ def lessons(past):
     """
     out = []
     for cut, last, ended in past:
-        if max(v.customers for v in cut.versions) < MIN_CUSTOMERS:
+        if not cut.counts():
             continue
         total = hours(last - cut.started)
         moment, asks = cut.versions[0].seen, []

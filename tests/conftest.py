@@ -19,10 +19,10 @@ def ukpn(id="INCD-1", state="Unplanned", estimate=None, restored=None, customers
             "restoreddatetime": local(restored), "nocustomeraffected": customers, "nocallsreported": calls, "statusid": 1}
 
 
-def npg(id="INCD-9", status=5, postcode="NE1 1AA", updated=0, estimate=180, customers=30):
+def npg(id="INCD-9", status=5, postcode="NE1 1AA", updated=0, estimate=180, customers=30, predicted=0, calls=2):
     return {"reference": id, "loggedtime": at(0).isoformat(), "incidentstatus": status, "geopoint": {"lat": 54.9, "lon": -1.6},
             "area": "North East", "estimatedtimetillresolution": at(estimate).isoformat(), "updatedate": at(updated).isoformat(),
-            "totalconfirmedpowercut": customers, "totalpredictedpowercut": 0, "numberofcalls": 2, "customerstagesequence": 1,
+            "totalconfirmedpowercut": customers, "totalpredictedpowercut": predicted, "numberofcalls": calls, "customerstagesequence": 1,
             "postcode": [postcode]}
 
 

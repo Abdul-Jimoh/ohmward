@@ -50,6 +50,7 @@ scripts/local.sh down
 | Nothing is paid until a round closes | `::test_nothing_is_paid_until_the_round_closes` |
 | It doesn't matter when a validator does the sums, and two agree | `::test_the_sums_dont_depend_on_when_they_are_done`, `::test_two_validators_with_one_recording_agree` |
 | Tiny cuts, and cuts already over at the lock, don't count | `::test_tiny_cuts_and_cuts_that_ended_before_the_lock_dont_count` |
+| One phone call can't make a cut count at Northern Powergrid, in new rounds only | `::test_one_phone_call_cant_make_a_cut_count`, `::test_the_published_rounds_still_count_predicted_customers` |
 | A recording gap is never read as a restoration | `tests/test_timeline.py`, the three `gap` tests |
 | A cut off on both sides of a gap was still off, in new rounds only | `tests/test_scoring.py::test_a_cut_off_on_both_sides_of_a_gap_was_still_off`, `::test_the_published_rounds_keep_the_rule_they_were_published_under` |
 | Repeating the company's estimate loses on the practice recording | `tests/test_forecast.py::test_on_the_practice_recording_the_reference_is_never_worse_than_the_company_estimate` |
@@ -63,14 +64,14 @@ scripts/local.sh down
 ## Known limits
 
 - A local chain paused for hours falls behind the drand beacon and can't reveal weights for a long time. Run `scripts/local.sh down` and `up` before `score`.
-- No example miner clearly beats the reference: -0.8 minutes in the default replay, +1.7 with `--horizon 240 --every 30`.
-- The reference was chosen on `data/practice`, so its lead over the company's estimate there is flattering. On `data/sample` alone, with `--horizon 240 --every 30`, `always-late` still earns the most.
+- No example miner clearly beats the reference: -0.4 minutes in the default replay, +2.2 with `--horizon 240 --every 30`.
+- The reference was chosen on `data/practice`, so its lead over the company's estimate there is flattering. With `--horizon 240 --every 30`, `always-late` earns the most, on `data/practice` and on `data/sample`. Rounds use 480.
 - The two live rounds were made with the first reference and first example miner. Both are in the git history at 1d6852d.
 - `Recording` ends for Northern Powergrid can't be trusted when the recorder was down at the time; `forecast.lives` treats them as "at least this long".
 - Local chain only. `sealed.json` records the block each fingerprint was in, but those chains ran on the author's machine (the two rounds were on two different local chains, and the first is gone), so it is not independent proof of time.
 - One validator has run. Agreement between two is tested on the scoring function, not on a network.
 - `//Name` keys are public development keys. `chain.refuse_dev_key` stops them being used off a local chain.
 - One owner can be paid several times: the same model shifted 3 minutes per name isn't grouped, nor are deliberately different guesses.
-- The 3-customer minimum counts customers the network only predicts are off (`timeline.py`, `_npg`), so one call can be enough at Northern Powergrid.
+- `Cut.counts` accepts 3 calls in place of 3 confirmed customers at Northern Powergrid, and repeat calls add up in the feed (INCD-852057-A: 2 customers, 4 calls), so one person ringing three times may be enough. The two published rounds are scored by the older rule, which counts predicted customers.
 - In `test_exchange.py` the chain is faked; signatures and sealing are real. The real path is `scripts/local.sh`.
 - `data/rounds/*/answers.json` is a convenience copy. Delete it and `score` decrypts `sealed.json` again (needs the SDK and internet access).

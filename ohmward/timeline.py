@@ -11,6 +11,11 @@ and for all of them:
   * An end only settles after the network has said "restored" for QUIET without reopening the cut.
   * A row that leaves while the cut is open is "can't tell", never an end.
   * If our recorder was off for more than MAX_GAP around the moment a cut turned to restored, it is "can't tell".
+
+Which cuts count: those with at least MIN_CUSTOMERS customers off. Northern Powergrid adds customers it only predicts are
+off, and one phone call can predict dozens, so there a cut also needs MIN_CUSTOMERS confirmed customers or MIN_CALLS
+calls. That is a hurdle, not proof: the feed has shown 4 calls about a cut with 2 customers, so repeat calls add up.
+UK Power Networks publishes one number and doesn't say whether it is confirmed.
 """
 import bisect
 import copy
@@ -27,6 +32,7 @@ LONDON = ZoneInfo("Europe/London")
 QUIET = dt.timedelta(minutes=60)
 MAX_GAP = dt.timedelta(minutes=15)
 MIN_CUSTOMERS = 3
+MIN_CALLS = 3
 
 OPEN, RESTORED, GONE = "open", "restored", "gone"
 
@@ -49,6 +55,7 @@ class Version:
     customers: int = 0
     calls: int = 0
     stage: str = ""
+    confirmed: int | None = None  # None where the network doesn't say
 
 
 @dataclass
@@ -65,6 +72,11 @@ class Cut:
         """The version on show at a moment, or None if we hadn't seen the cut yet."""
         seen = [v for v in self.versions if v.seen <= moment]
         return seen[-1] if seen else None
+
+    def counts(self):
+        """Is it more than one or two homes, on more than one phone call?"""
+        backed = lambda v: v.confirmed is None or v.confirmed >= MIN_CUSTOMERS or v.calls >= MIN_CALLS
+        return any(v.customers >= MIN_CUSTOMERS and backed(v) for v in self.versions)
 
 
 @dataclass(frozen=True)
@@ -91,7 +103,7 @@ def _npg(r):
         state=RESTORED if over else OPEN, estimate=when(r["estimatedtimetillresolution"]),
         ended=when(r["updatedate"]) if over else None,
         customers=(r["totalconfirmedpowercut"] or 0) + (r["totalpredictedpowercut"] or 0),
-        calls=r["numberofcalls"] or 0, stage=str(r["customerstagesequence"]))
+        calls=r["numberofcalls"] or 0, stage=str(r["customerstagesequence"]), confirmed=r["totalconfirmedpowercut"] or 0)
 
 
 def _nged(r):
@@ -233,4 +245,4 @@ class Recording:
 
 def _facts(v):
     # npg moves updatedate on every pass; only the first "restored" time means anything.
-    return (v.state, v.estimate, v.customers, v.calls, v.stage)
+    return (v.state, v.estimate, v.customers, v.confirmed, v.calls, v.stage)

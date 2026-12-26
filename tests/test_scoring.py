@@ -2,7 +2,7 @@ import datetime as dt
 import json
 
 import pytest
-from conftest import at, ukpn
+from conftest import at, npg, ukpn
 
 from ohmward import forecast, model, rounds, scoring
 
@@ -154,6 +154,31 @@ def test_tiny_cuts_and_cuts_that_ended_before_the_lock_dont_count(feed):
     o = scoring.outcomes(r, feed.read(until=587))
     assert o["TINY"]["status"] == "void" and "customers" in o["TINY"]["why"]
     assert o["LATE"]["status"] == "void" and "already ended" in o["LATE"]["why"]
+
+
+def fault(feed, rules, **about):
+    """A Northern Powergrid cut, off from the start and back at 200."""
+    feed.see(0, npg("N", **about), network="npg")
+    feed.see(200, npg("N", status=6, updated=200, **about), network="npg")
+    feed.passes(0, 700)
+    r = round_for(feed, ["m"])
+    r["rules"] = rules
+    return scoring.outcomes(r, feed.read(until=587))["N"]["status"]
+
+
+@pytest.mark.parametrize("about, status", [
+    (dict(customers=0, predicted=90, calls=1), "void"),   # one call, and the network's own guess
+    (dict(customers=2, predicted=90, calls=2), "void"),
+    (dict(customers=3, predicted=0, calls=1), "ended"),
+    (dict(customers=0, predicted=90, calls=3), "ended"),
+    (dict(customers=2, predicted=0, calls=4), "void"),    # one or two homes ringing again and again
+])
+def test_one_phone_call_cant_make_a_cut_count(feed, about, status):
+    assert fault(feed, 2, **about) == status
+
+
+def test_the_published_rounds_still_count_predicted_customers(feed):
+    assert fault(feed, 1, customers=0, predicted=90, calls=1) == "ended"
 
 
 def test_two_validators_with_one_recording_agree(day):

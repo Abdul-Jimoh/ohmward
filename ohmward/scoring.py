@@ -9,13 +9,14 @@ cuts have ended and the long ones haven't, which would favour whoever guesses sh
 The recording is always read as it stood at closing, so it doesn't matter when a validator does the sums.
 
 Rounds carry the number of the rules they were published under, and are always scored by those. Rules 2 differ from
-1 (a round with no number) in one way: a cut seen off after the horizon outlasted it, even if we weren't recording at
-the horizon itself or never learned how the cut ended.
+1 (a round with no number) in two ways. A cut seen off after the horizon outlasted it, even if we weren't recording at
+the horizon itself or never learned how the cut ended. And customers a network only predicts are off don't make a cut
+count (`Cut.counts`); under rules 1 they do.
 """
 import datetime as dt
 from statistics import median
 
-from .timeline import MAX_GAP, MIN_CUSTOMERS, OPEN, QUIET
+from .timeline import MAX_GAP, MIN_CALLS, MIN_CUSTOMERS, OPEN, QUIET
 
 RULES = 2
 HORIZON = dt.timedelta(hours=8)
@@ -47,6 +48,7 @@ def outcomes(round_, recording):
     if recording.until is None or recording.until > closes:
         raise ValueError("read the recording as it stood when the round closed")
     closed = recording.last_pass and recording.last_pass >= closes - MAX_GAP
+    new = round_.get("rules", 1) >= 2
     out = {}
     for cut_id in round_["cuts"]:
         void = lambda why: {"status": "void", "why": why}
@@ -54,9 +56,10 @@ def outcomes(round_, recording):
             out[cut_id] = void("not in this recording")
             continue
         cut, o = recording.cuts[cut_id], recording.outcome(cut_id)
+        big = cut.counts() if new else recording.biggest(cut_id) >= MIN_CUSTOMERS
         outlasted = {"status": "outlasted", "why": "still off at the horizon", "ended": horizon.isoformat()}
-        if (round_.get("rules", 1) >= 2 and closed and o.status in ("void", "open") and cut.network != "nged"
-                and recording.biggest(cut_id) >= MIN_CUSTOMERS and _seen_off_after(horizon, cut, recording)):
+        if (new and closed and o.status in ("void", "open") and cut.network != "nged" and big
+                and _seen_off_after(horizon, cut, recording)):
             out[cut_id] = outlasted
         elif o.status == "void":
             out[cut_id] = void(o.why)
@@ -66,8 +69,9 @@ def outcomes(round_, recording):
             out[cut_id] = {"status": "open", "why": o.why}
         elif o.status == "open" and cut.versions[-1].state != OPEN and cut.versions[-1].ended <= horizon:
             out[cut_id] = void("restored, but not settled when the round closed")
-        elif recording.biggest(cut_id) < MIN_CUSTOMERS:
-            out[cut_id] = void(f"the network never counted {MIN_CUSTOMERS} customers off")
+        elif not big:
+            out[cut_id] = void(f"the network never counted {MIN_CUSTOMERS} customers off" if cut.network != "npg" or not new
+                               else f"never {MIN_CUSTOMERS} confirmed customers or {MIN_CALLS} calls")
         elif o.status == "settled" and o.ended <= horizon:
             out[cut_id] = {"status": "ended", "why": "", "ended": o.ended.isoformat()}
         elif not any(horizon <= p <= horizon + MAX_GAP for p in recording.passes[cut.network]):

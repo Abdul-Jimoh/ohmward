@@ -4,7 +4,7 @@
     python3 -m ohmward.exam practice                      the same sums inside the practice recording, held out in turn
     python3 -m ohmward.exam open --recording FOLDER       the exam. Meant to be run once
 
-Every half hour we ask about each cut that is off, and every ask counts the same, as in the pay rule. Averaging a cut's
+Every half hour we ask about each cut that is off and counts by the pay rule (`Cut.counts`), and every ask counts the same, as in the pay rule. Averaging a cut's
 asks first would give the short cuts more weight per ask, which rewards guessing short. All forecasts, the reference
 included, know only the practice recording, which stops where the unseen cuts start.
 
@@ -29,7 +29,7 @@ import datetime as dt
 import random
 
 from . import forecast, model, scoring
-from .timeline import MIN_CUSTOMERS, OPEN, UTC, Recording
+from .timeline import OPEN, UTC, Recording
 
 UNSEEN_FROM = dt.datetime(2026, 12, 26, 13, 26, tzinfo=UTC)
 ASK_EVERY = dt.timedelta(minutes=30)
@@ -66,7 +66,7 @@ def asks(recording, since=None):
     """[(cut, moment, end or None, {limit: lasted beyond it or None})]. The end is capped as in the pay rule."""
     out = []
     for cut in recording.cuts.values():
-        if cut.network == "nged" or recording.biggest(cut.id) < MIN_CUSTOMERS or (since and cut.started < since):
+        if cut.network == "nged" or not cut.counts() or (since and cut.started < since):
             continue
         o = recording.outcome(cut.id)
         moment = dt.datetime.fromtimestamp(-(-cut.versions[0].seen.timestamp() // 1800) * 1800, UTC)
@@ -175,7 +175,7 @@ def counts(recording, since):
     """How many cuts can be scored. Says nothing about any one cut, or about how any forecast did."""
     out = dict.fromkeys(NEEDED, 0)
     for cut in recording.cuts.values():
-        if cut.network == "nged" or cut.started < since or recording.biggest(cut.id) < MIN_CUSTOMERS:
+        if cut.network == "nged" or cut.started < since or not cut.counts():
             continue
         out["settled"] += recording.outcome(cut.id).status == "settled"
         for h in LIMITS:
