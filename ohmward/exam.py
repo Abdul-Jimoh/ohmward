@@ -26,7 +26,8 @@ day recorded for it. If there are still too few cuts then, the result is undecid
 
 THE MODEL IS FROZEN: FROZEN is a fingerprint of model.py, forecast.py and the practice recording, byte for byte, and of
 every forecast and answer on the practice cuts. If one changes, it no longer matches and the exam won't open. It doesn't
-cover the pass rule itself (NEEDED, SURE, RIVALS, LAST_MOMENT): the git history does.
+cover the code in this file: the pass rule (NEEDED, SURE, RIVALS, LAST_MOMENT) and how the company's and the shifted
+estimate are read (`Known.ends`). For those, compare this file with the git history.
 """
 import argparse
 import copy
@@ -206,7 +207,7 @@ def verdict(marks):
 
 def counts(recording, since):
     """How many cuts there are. Says nothing about any one cut, or about how any forecast did. A few settled cuts are never
-    scored: they ended before the first half hour we ask at, or a gap hid the answer (on practice, 61 of 70 were scored).
+    scored: they ended before the first half hour we ask at, or a gap hid the answer (on practice, 60 of 70 have a scored end).
     A long cut counts only if we could ask about it in time: some are first listed when already off for hours."""
     out = dict.fromkeys(NEEDED, 0)
     for cut in recording.cuts.values():
