@@ -91,10 +91,14 @@ def test_rounds_under_both_rules_add_up_in_minutes():
     assert (m["a"]["share"], m["b"]["share"]) == (0.5, 0.5)
 
 
-def test_a_copy_that_joins_late_is_still_a_copy():
-    """Most of a's rounds came before b was first asked. They say nothing about whether the two are the same."""
-    rounds = [judged([100, 250], hour=h, a=[110, 240], **({"b": [111, 240]} if h > 3 else {})) for h in range(6)]
-    assert scoring.scoreboard(rounds)["miners"]["b"]["same_as"] == ["a"]
+def test_a_name_asked_once_cant_tie_two_miners_together():
+    """best and second are 30 minutes apart in five rounds and agree in the sixth, where a new name says the same."""
+    rounds = [judged([100] * 4, hour=h, best=[100] * 4, second=[130] * 4) for h in range(5)]
+    last = lambda **new: judged([480], hour=5, best=[480], second=[480], **new)
+    for r in (last(), last(new=[480])):
+        m = scoring.scoreboard([*rounds, r])["miners"]
+        assert m["best"]["same_as"] == m["second"]["same_as"] == []
+        assert m["best"]["share"] > 0.8 and m["second"]["share"] == 0
 
 
 def test_a_difference_of_two_minutes_from_the_reference_says_nothing():

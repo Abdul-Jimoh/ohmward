@@ -137,8 +137,8 @@ def groups(hotkeys, asked):
       * both repeat the public reference (a blank beside a repeat is left out too);
       * both sit at the same cap, such as "still off at the horizon". That decides only when there is nothing else
         to compare, which is what stops one "always late" answer being paid under many names.
-    Any other blank differs from any answer, so a miner who answered little can't tie together two who disagree. Only
-    rounds that asked both are compared, so a copy that joins late is still a copy.
+    Any other blank differs from any answer, so a miner who answered little can't tie together two who disagree.
+    A round that asked only one of the two counts as a blank too, or a name asked once could tie two others together.
     """
     parent = {h: h for h in hotkeys}
 
@@ -154,9 +154,7 @@ def groups(hotkeys, asked):
         for b in hotkeys[i + 1:]:
             apart, capped = [], 0
             for n in own[a].keys() | own[b].keys():
-                listed, said, _, _, horizon = asked[n]
-                if a not in listed or b not in listed:
-                    continue
+                _, said, _, _, horizon = asked[n]
                 if a not in said or b not in said:
                     apart.append(float("inf"))
                 elif said[a] == said[b] and said[a] in (0, horizon):
