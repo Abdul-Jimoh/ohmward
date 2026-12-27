@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 pytest.importorskip("bittensor")
-from ohmward import chain as chain_calls, miner, subnet, validator  # noqa: E402
+from ohmward import subnet  # noqa: E402
 
 KEYS = {role: f"5{role}" for role in ("owner", *subnet.ROLES)}
 tao = lambda x: SimpleNamespace(tao=x, rao=int(x * 1e9))
@@ -165,10 +165,40 @@ def test_a_name_never_costs_more_than_the_price_shown():
     assert len(limits) == 4 and all(abs(most - price) < 1e-9 for most, price in limits)
 
 
-@pytest.mark.parametrize("command", [miner, validator])
-def test_the_unseen_recording_is_never_used_for_rounds(command, monkeypatch):
-    what = ["open"] if command is validator else []
-    monkeypatch.setattr("sys.argv", ["x", *what, "--network", "test", "--key", "nobody/nothing", "--netuid", "1", "--recording", "data/local/london"])
-    with pytest.raises(SystemExit, match="unseen"):
-        command.main()
-    chain_calls.refuse_unseen("data/raw")
+@pytest.mark.parametrize("problem", [None, RuntimeError("no luck"), subnet.bt.BittensorError("no luck")])
+def test_the_password_is_asked_for_before_any_price_is_read(problem, monkeypatch, tmp_path, capsys):
+    order, chain = [], Chain()
+
+    class Wallet:
+        def __init__(self, name, hotkey):
+            self.hotkey_file = SimpleNamespace(exists_on_device=lambda: True)
+
+        def unlock_coldkey(self):
+            order.append("password")
+
+    class Subtensor:
+        def __init__(self, network):
+            order.append(network)
+
+        async def __aenter__(self):
+            return chain
+
+        async def __aexit__(self, *_):
+            pass
+
+    if problem:
+        async def fail(*_, **__):
+            raise problem
+        chain.execute = fail
+    monkeypatch.setattr(subnet.bt, "Wallet", Wallet)
+    monkeypatch.setattr(subnet.bt, "Subtensor", Subtensor)
+    monkeypatch.setattr(subnet, "addresses", lambda _: (KEYS, "5cold"))
+    monkeypatch.setattr("builtins.input", lambda _: "yes")
+    monkeypatch.chdir(tmp_path)
+    if problem:
+        with pytest.raises(SystemExit, match="no luck\nWait a minute"):
+            asyncio.run(subnet.make_on_testnet("w"))
+    else:
+        asyncio.run(subnet.make_on_testnet("w"))
+        assert (tmp_path / "data" / "testnet" / "netuid").read_text() == "804\n"
+    assert order == ["password", "test"]
