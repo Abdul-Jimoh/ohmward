@@ -81,3 +81,12 @@ def test_the_published_rounds_need_no_proof():
 def test_a_published_round_is_no_proof_for_a_new_one():
     old = separate(judged([100] * 9, day=1, rules=1, a=[100] * 9), "old")
     assert scoring.scoreboard([old, judged([100] * 3, day=2, a=[100] * 3)])["days"]["2027-01-02"] == {"a": 0}
+
+
+def test_just_under_three_isnt_three():
+    """17 ahead and 4 behind out of 21 is 13 against a chance of 4.58: 2.84. With 18 and 3 it is 3.27."""
+    for ahead, paid in ((17, 0), (18, 1.0)):
+        m = miners(judged([100] * 21, close=[140] * ahead + [260] * (21 - ahead)))["close"]
+        assert m["share"] == paid
+    m = miners(judged([100] * 9, almost=[100] * 8 + [120]))["almost"]
+    assert 2.98 < m["times_chance"] < 3 and m["share"] == 0

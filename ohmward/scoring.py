@@ -25,6 +25,7 @@ Rounds carry the number of the rules they were published under, and are always s
     round closed, counted as never having come back.
 """
 import datetime as dt
+from math import fsum  # sum() adds decimals differently from Python 3.12 on, and validators must agree
 from statistics import median
 
 from .timeline import MAX_GAP, MIN_CALLS, MIN_CUSTOMERS, OPEN, QUIET
@@ -136,7 +137,8 @@ def groups(hotkeys, asked):
       * both repeat the public reference (a blank beside a repeat is left out too);
       * both sit at the same cap, such as "still off at the horizon". That decides only when there is nothing else
         to compare, which is what stops one "always late" answer being paid under many names.
-    Any other blank differs from any answer, so a miner who answered little can't tie together two who disagree.
+    Any other blank differs from any answer, so a miner who answered little can't tie together two who disagree. Only
+    rounds that asked both are compared, so a copy that joins late is still a copy.
     """
     parent = {h: h for h in hotkeys}
 
@@ -152,7 +154,9 @@ def groups(hotkeys, asked):
         for b in hotkeys[i + 1:]:
             apart, capped = [], 0
             for n in own[a].keys() | own[b].keys():
-                _, said, _, _, horizon = asked[n]
+                listed, said, _, _, horizon = asked[n]
+                if a not in listed or b not in listed:
+                    continue
                 if a not in said or b not in said:
                     apart.append(float("inf"))
                 elif said[a] == said[b] and said[a] in (0, horizon):
@@ -168,7 +172,7 @@ def groups(hotkeys, asked):
 
 
 def _average(by_miner):
-    return {h: sum(v) / len(v) if v else 0.0 for h, v in by_miner.items()}
+    return {h: fsum(v) / len(v) if v else 0.0 for h, v in by_miner.items()}
 
 
 def alone(mean, teams, cuts):
@@ -224,18 +228,19 @@ def added(mean, proven, teams, asked):
     order = lambda h: (-mean[h], h)
     ranked = [sorted((h for h in group if mean[h] > 0 and h in proven), key=order) for group in teams]
     for useful in sorted((g for g in ranked if g), key=lambda g: order(g[0])):
-        total, joins = 0.0, []
+        parts, joins = [], []
         for i, (listed, said, reference, end, _) in enumerate(asked):
             member = next((h for h in useful if h in listed), None)
             if member is None:
                 continue
             if member not in said:
-                total += MISSING
+                parts.append(MISSING)
                 continue
-            before = sum(above[i]) / len(above[i]) if above[i] else reference
-            after = (sum(above[i]) + said[member]) / (len(above[i]) + 1)
-            total += abs(before - end) - abs(after - end)
+            before = fsum(above[i]) / len(above[i]) if above[i] else reference
+            after = fsum([*above[i], said[member]]) / (len(above[i]) + 1)
+            parts.append(abs(before - end) - abs(after - end))
             joins.append((i, said[member]))
+        total = fsum(parts)
         if round(total, 3) > 0:
             for i, answer in joins:
                 above[i].append(answer)
@@ -265,11 +270,11 @@ def scoreboard(judged):
         new = round_.get("rules", 1) >= 2
         board["rounds"][round_["id"]] = {"closed": closed, "outcomes": o,
                                          "gains": None if closed and new else gains(round_, answers, o)}
+        lock = _time(round_, "locks_at")
+        for h in round_["miners"] if new else ():
+            first.setdefault(h, lock)
         if closed:
-            lock = _time(round_, "locks_at")
             pools.setdefault(lock.astimezone(dt.timezone.utc).date().isoformat() if new else "rules 1", []).append((round_, answers, o))
-            for h in round_["miners"] if new else ():
-                first.setdefault(h, lock)
     leads = {h: {} for h in first}
     for day in pools:
         if day != "rules 1":
@@ -298,7 +303,7 @@ def scoreboard(judged):
         for group in teams:
             for h in group:
                 same[h] |= set(group) - {h}
-    total = sum(earned.values())
+    total = fsum(earned.values())
     for h, x in _average(every).items():
         board["miners"][h] = {"minutes_closer": round(x, 3), "same_as": sorted(same[h]),
                               "times_chance": round(times[h], 2) if h in times else None,

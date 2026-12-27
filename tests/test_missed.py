@@ -60,3 +60,17 @@ def test_the_published_rounds_are_paid_without_stand_ins():
     b = scoring.scoreboard([one, two])
     assert b["rounds"]["1-2"]["gains"]["a"] == {"C0": -60}
     assert b["days"] == {"rules 1": {"a": 40, "b": 100}}
+
+
+@pytest.mark.parametrize("silent", [{}, {"a": []}])
+def test_a_first_round_that_never_closed_still_counts_as_being_asked(silent):
+    """We weren't recording when it closed, so it pays nothing. But a had been asked, so missing the next round counts."""
+    first = judged([100], hour=0, a=[100], b=[110])
+    first[2]["C0"] = {"status": "open", "why": ""}
+    got = scoring.scoreboard([first, judged([100], hour=1, b=[110], **silent), judged([100], hour=2, a=[100], b=[110])])
+    assert got["miners"]["a"]["minutes_closer"] == 50
+
+
+def test_silent_in_its_very_first_round_is_a_missed_round_not_an_hour_a_cut():
+    b = scoring.scoreboard([judged([100, 100], hour=1, a=[], b=[110, 110])])
+    assert b["rounds"]["1-1"]["gains"]["a"] == {"C0": 0, "C1": 0}

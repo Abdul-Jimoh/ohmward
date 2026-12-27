@@ -89,3 +89,21 @@ def test_published_rounds_keep_paying_each_miner_for_its_own_minutes():
 def test_rounds_under_both_rules_add_up_in_minutes():
     m = scoring.scoreboard([judged([100, 100], rules=1, a=[150, 150], b=[200, 200]), judged([100], day=2, a=[200], b=[100])])["miners"]
     assert (m["a"]["share"], m["b"]["share"]) == (0.5, 0.5)
+
+
+def test_a_copy_that_joins_late_is_still_a_copy():
+    """Most of a's rounds came before b was first asked. They say nothing about whether the two are the same."""
+    rounds = [judged([100, 250], hour=h, a=[110, 240], **({"b": [111, 240]} if h > 3 else {})) for h in range(6)]
+    assert scoring.scoreboard(rounds)["miners"]["b"]["same_as"] == ["a"]
+
+
+def test_a_difference_of_two_minutes_from_the_reference_says_nothing():
+    m = scoring.scoreboard([judged([100, 300], a=[201, 300], b=[199, 300])])["miners"]
+    assert m["a"]["same_as"] == ["b"]
+    m = scoring.scoreboard([judged([100, 300, 300], a=[202, 200, 250], b=[200, 202, 290])])["miners"]
+    assert m["a"]["same_as"] == []  # they differ on the one cut where either says something
+
+
+def test_the_ranking_adds_up_the_same_on_every_python():
+    """0.1 ten times is 1 only when added exactly, and Python's own sum() changed in 3.12."""
+    assert scoring._average({"a": [0.1] * 10}) == {"a": 0.1}
