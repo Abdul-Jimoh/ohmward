@@ -74,13 +74,13 @@ We put made-up miners through the real pay code: three owners, one better than t
 | No model, 20 names of random guesses, all new every day | 96% | 0% |
 | No model, 20 names, each with its own fixed shift of the reference | 29% | **25%** |
 | Stormy: second owner, 1 name | 33% | 9% |
-| Stormy: second owner, 20 new names a day, joining one after another | 90% | **42%** |
+| Stormy: second owner, 20 new names a day, joining one after another | 93% | **42%** |
 | Stormy: no model, 20 new names a day, each with its own fixed shift | 99% | **56%** |
 
 *`python3 -m ohmward.attack`, 24 runs. The new column is good to about 5 points, except the two rows with fixed shifts: 18 and 10 points.*
 
-- **In a storm, an owner with no model can still win by luck while miners are weak.** Each name moves the reference by its own fixed amount, say 60 minutes later. If the whole day's cuts run long, that name is right on nearly all of them. The luck test counts them as many separate wins, when it was really one. Against made-up miners with real skill this wins about nothing; against our example miner it takes 56%. On our real 40 hours no such name would have passed the test.
-- **New names can pick their moment.** A name isn't marked down for rounds before it was first asked, or no newcomer could ever catch up. So an owner can let 20 new names join through the day and be paid for the ones that happened to join at a good time.
+- **An owner with no model can still win by luck while miners are weak, above all in a storm.** Each name moves the reference by its own fixed amount, say 60 minutes later. If the whole day's cuts run long, that name is right on nearly all of them. The luck test counts them as many separate wins, when it was really one. Against made-up miners with real skill this wins about nothing; against our example miner it takes 56%. On our real 40 hours no such name would have passed the test.
+- **New names can pick their moment.** A name isn't marked down for rounds before it was first asked, or no newcomer could ever catch up. So an owner can let 20 new names join through the day and be paid for the ones that happened to join at a good time. On ordinary days that takes the second owner from 19% to 25%.
 - **A good model still gains from extra names whose answers differ.** The average of several slightly different answers from a good model is a bit better than any one of them, and each name is paid for its part.
 - **Even with one name each, the best miner takes most of the pay.** Second place earns mostly by being the best on some days.
 - **These miners are made up,** and the 40 hours were calm. We tested the pay code, not a chain.
