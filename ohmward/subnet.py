@@ -145,7 +145,10 @@ async def make_on_testnet(wallet):
         return input(f"{step.what}: {step.cost:.4f} test TAO and a small fee. Type yes to go on: ").strip().lower() == "yes"
 
     async with bt.Subtensor("test") as client:
-        netuid = await make(client, bt.Wallet(name=wallet, hotkey="owner"), hotkeys, agree)
+        try:
+            netuid = await make(client, bt.Wallet(name=wallet, hotkey="owner"), hotkeys, agree)
+        except RuntimeError as x:
+            raise SystemExit(f"{x}\nWait a minute, then run this again: it carries on from what the chain shows as done")
     if netuid is not None:
         folder = pathlib.Path("data/testnet")
         folder.mkdir(parents=True, exist_ok=True)
