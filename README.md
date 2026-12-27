@@ -180,7 +180,7 @@ Tests: `.venv/bin/python -m pytest -q` after `up` has made the environment. The 
 **Works:** recording three networks, following each cut to a settled end, sealed rounds with signed requests, scoring two live rounds, weights set and revealed on a local chain, replay.
 
 **Not yet:**
-- No testnet subnet, and only one validator has run.
+- No testnet subnet yet: the script that makes one is ready ([testnet.sh](scripts/testnet.sh)) but has only been rehearsed on a local chain. Only one validator has run.
 - No page or app. Everything is in the terminal.
 - No model that clearly beats the reference, and the evidence is thin: 40 hours over a quiet holiday. The test on unseen cuts comes next.
 - Miners are asked when a cut will end. The question about lasting beyond 3 and 6 hours is only in the test so far, not in the rounds.

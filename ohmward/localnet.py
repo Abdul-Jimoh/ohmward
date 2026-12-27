@@ -4,29 +4,21 @@
 """
 import argparse
 import asyncio
+import sys
 
 import bittensor as bt
 
-from . import chain
+from . import chain, subnet
 
 BANK = "//Alice"  # every local chain starts with this account funded
-OWNER, VALIDATOR = "//ohmward-owner", "//ohmward-validator"
-MINERS = ("//ohmward-baseline", "//ohmward-simple", "//ohmward-copier")
 
 
 async def setup(network):
     chain.refuse_dev_key(BANK, network)
-    bank = chain.key(BANK)
+    hotkeys = {role: chain.key(f"//ohmward-{role}").ss58_address for role in ("owner", *subnet.ROLES)}
     async with bt.Subtensor(network) as client:
-        before = {s.netuid for s in await client.subnets.all()}
-        chain.must(await client.execute(bt.RegisterSubnet(hotkey_ss58=chain.key(OWNER).ss58_address), bank), "making the subnet")
-        netuid = max({s.netuid for s in await client.subnets.all()} - before)
-        chain.must(await client.execute(bt.StartCall(netuid=netuid), bank), "starting the subnet")
-        for name in (VALIDATOR, *MINERS):
-            hotkey = chain.key(name).ss58_address
-            chain.must(await client.execute(bt.BurnedRegister(netuid=netuid, hotkey_ss58=hotkey), bank), f"registering {name}")
-        chain.must(await client.execute(bt.AddStake(hotkey_ss58=chain.key(VALIDATOR).ss58_address, netuid=netuid,
-                                                    amount_tao=1000, slippage_protection=False), bank), "staking")
+        netuid = await subnet.make(client, chain.key(BANK), hotkeys, agree=lambda step: print(step.what, step.cost, file=sys.stderr) or True,
+                                   stake=1000, capped=False)
         ready = await client.block() + 100  # the chain refuses a new validator's weights for this many blocks
         while await client.block() < ready:
             await asyncio.sleep(1)

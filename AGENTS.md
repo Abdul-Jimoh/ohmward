@@ -15,7 +15,8 @@ Ohmward is a Bittensor subnet. Miners forecast when power cuts that are off now 
 | `ohmward/rounds.py` | Round files, sealing and opening answers (timelock encryption, public drand beacon) |
 | `ohmward/miner.py` | FastAPI miner: signed requests in, sealed answers out, fingerprint on chain |
 | `ohmward/validator.py` | `open` a round, `score` rounds, set weights |
-| `ohmward/chain.py`, `ohmward/localnet.py` | Chain calls; sets up a subnet on a local chain |
+| `ohmward/chain.py`, `ohmward/subnet.py`, `ohmward/localnet.py` | Chain calls; the steps that make a subnet and fill it; the same steps on a local chain |
+| `scripts/local.sh`, `scripts/testnet.sh` | Run a subnet on a local chain, or on testnet |
 | `ohmward/attack.py` | One owner under many names, simulated through the real pay code |
 | `ohmward/replay.py`, `ohmward/measure.py` | Replay recorded cuts through the pay rule; measure the networks' own estimates |
 | `data/sample/` | The first 15 hours of the recording, which the two live rounds are scored on. Made by `scripts/bundle.py` |
@@ -41,6 +42,8 @@ scripts/local.sh round           # needs recorder/record.py running
 scripts/local.sh score
 scripts/local.sh pause           # stop the chain but keep its blocks; "up" carries on
 scripts/local.sh down
+
+scripts/testnet.sh check         # reads testnet only, but needs a wallet called ohmward (or WALLET=name)
 ```
 
 ## README claims and what shows them
@@ -75,6 +78,7 @@ scripts/local.sh down
 | The exam won't open early, or with a changed model | `tests/test_exam.py::test_too_few_cuts_opens_nothing`, `::test_a_changed_model_cant_sit_the_exam`, `::test_the_model_is_the_one_that_was_frozen` |
 | Late, altered, mistimed or junk answers are refused, and none of them can end the round | `tests/test_exchange.py` |
 | Nobody can open an answer early | `tests/test_exchange.py::test_a_sealed_answer_is_accepted_and_nobody_can_open_it_early` |
+| Making the subnet never pays twice, asks before each step and waits for a fair price | `tests/test_subnet.py` |
 | The live rounds' scores | `python3 -m ohmward.validator score --recording data/sample` |
 | How far off the networks' estimates are | `python3 -m ohmward.measure` |
 
@@ -87,7 +91,8 @@ scripts/local.sh down
 - `measure` and the two published rounds take a cut's last end, not the first one that stood for an hour.
 - The two live rounds were made with the first reference and first example miner. Both are in the git history at 1d6852d.
 - `Recording` ends for Northern Powergrid can't be trusted when the recorder was down at the time; `forecast.lives` treats them as "at least this long".
-- Local chain only. `sealed.json` records the block each fingerprint was in, but those chains ran on the author's machine (the two rounds were on two different local chains, and the first is gone), so it is not independent proof of time.
+- Not on testnet yet. `scripts/testnet.sh make` has run only against a local chain, where `scripts/local.sh up` takes the same steps (`ohmward/subnet.py`); its prompts and price limits are tested with a faked chain.
+- `sealed.json` records the block each fingerprint was in, but those chains ran on the author's machine (the two rounds were on two different local chains, and the first is gone), so it is not independent proof of time.
 - One validator has run. Agreement between two is tested on the scoring function, not on a network.
 - `//Name` keys are public development keys. `chain.refuse_dev_key` stops them being used off a local chain.
 - Extra names still pay, in `ohmward.attack`: with 20 randomly nudged names the best owner goes from 83% to 88%, the second from 19% to 30%, the weakest from 2% to 5%.
