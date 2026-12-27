@@ -81,7 +81,7 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 | Late, altered, mistimed or junk answers are refused, and none of them can end the round | `tests/test_exchange.py` |
 | Nobody can open an answer early | `tests/test_exchange.py::test_a_sealed_answer_is_accepted_and_nobody_can_open_it_early` |
 | Making the subnet asks before each step, skips what the chain shows as done, waits until names are cheap, and asks again if a price has gone up | `tests/test_subnet.py` |
-| The unseen recording can't be used for rounds | `tests/test_subnet.py::test_the_unseen_recording_is_never_used_for_rounds` |
+| No command but the exam reads a folder called london, where the unseen recording is kept | `tests/test_unseen.py` |
 | The live rounds' scores | `python3 -m ohmward.validator score --recording data/sample` |
 | How far off the networks' estimates are | `python3 -m ohmward.measure` |
 

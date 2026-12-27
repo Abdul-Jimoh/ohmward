@@ -8,6 +8,7 @@ estimate. Each is compared with the last estimate shown before it ended.
 import argparse
 from statistics import median
 
+from .rounds import refuse_unseen
 from .timeline import MIN_CUSTOMERS, OPEN, Recording
 
 
@@ -27,7 +28,9 @@ def misses(recording):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--recording", default="data/practice")
-    recording = Recording(ap.parse_args().recording)
+    folder = ap.parse_args().recording
+    refuse_unseen(folder)
+    recording = Recording(folder)
     m = misses(recording)
     if not m:
         raise SystemExit("no cut has settled in this recording yet")

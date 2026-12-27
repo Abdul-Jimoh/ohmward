@@ -160,10 +160,10 @@ def main():
     ap.add_argument("--lock", type=int, default=90, help="seconds miners have to answer")
     ap.add_argument("--board", help="write the full scoreboard here")
     a = ap.parse_args()
+    rounds.refuse_unseen(a.recording)
     if a.key:
         from . import chain
         chain.refuse_dev_key(a.key, a.network)
-        chain.refuse_unseen(a.recording)
     if a.do == "open":
         if not a.key or a.netuid is None:
             ap.error("open needs --key and --netuid")

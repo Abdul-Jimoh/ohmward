@@ -1,6 +1,5 @@
 """The few chain operations Ohmward needs, on whichever network it is pointed at."""
 import hashlib
-import pathlib
 
 import bittensor as bt
 from bittensor.keyfiles import Keypair
@@ -19,12 +18,6 @@ def key(name):
 def refuse_dev_key(name, network):
     if name.startswith("//") and not ("127.0.0.1" in network or "localhost" in network or network == "local"):
         raise SystemExit(f"{name} is a public development key: anyone can spend from it. Use a wallet on {network}.")
-
-
-def refuse_unseen(recording):
-    """The recording the exam is on (data/local/london) is never used for rounds: nobody looks at how its cuts ended."""
-    if "london" in str(pathlib.Path(recording).resolve()).lower():
-        raise SystemExit(f"{recording} is the unseen recording. It is kept for the exam and never used for rounds")
 
 
 def must(result, what):

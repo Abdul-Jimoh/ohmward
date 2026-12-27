@@ -57,6 +57,7 @@ def main():
     ap.add_argument("--warmup", type=int, default=60, help="minutes recorded before the first round")
     ap.add_argument("--horizon", type=int, default=int(scoring.HORIZON.total_seconds() // 60), help="minutes ahead each round looks")
     a = ap.parse_args()
+    rounds.refuse_unseen(a.recording)
     done, board = replay(a.recording, *(dt.timedelta(minutes=m) for m in (a.every, a.warmup, a.horizon)))
     if not done:
         raise SystemExit("the recording is too short to replay")

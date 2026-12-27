@@ -81,7 +81,7 @@ def main():
     ap.add_argument("--ip", default=chain.HERE, help="the address validators should call; leave out on a local chain")
     a = ap.parse_args()
     chain.refuse_dev_key(a.key, a.network)
-    chain.refuse_unseen(a.recording)
+    rounds.refuse_unseen(a.recording)
     api = app(a.model, chain.key(a.key), a.netuid, a.network, a.recording, a.port, a.ip)
     uvicorn.run(api, host="127.0.0.1" if a.ip == chain.HERE else "0.0.0.0", port=a.port, log_level="warning")
 
