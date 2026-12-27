@@ -15,6 +15,7 @@ cd "$(dirname "$0")/.."
 WALLET="${WALLET:-ohmward}"
 KEEP=data/testnet          # the netuid and the rounds, kept in the repo
 RUN=data/local/testnet     # logs and process ids, not kept
+RECORDING=data/raw         # this machine's own recording. Never the unseen one the exam is on (data/local/london)
 PY=.venv/bin/python
 
 [ -x "$PY" ] || { python3 -m venv .venv && .venv/bin/pip install -q -e '.[dev]'; }
@@ -30,7 +31,7 @@ miners)
   stop_miners
   port=8201
   for model in baseline simple copier; do
-    nohup "$PY" -m ohmward.miner --network test --model $model --key "$WALLET/$model" --netuid "$id" --port $port > "$RUN/$model.log" 2>&1 &
+    nohup "$PY" -m ohmward.miner --network test --recording "$RECORDING" --model $model --key "$WALLET/$model" --netuid "$id" --port $port > "$RUN/$model.log" 2>&1 &
     echo $! >> "$RUN/pids"
     port=$((port + 1))
   done
@@ -38,12 +39,12 @@ miners)
     for _ in $(seq 90); do grep -qE "on port|Error" "$RUN/$model.log" && break; sleep 1; done
     grep "on port" "$RUN/$model.log" || { tail -5 "$RUN/$model.log"; exit 1; }
   done ;;
-round) id=$(netuid); "$PY" -m ohmward.validator open --network test --key "$WALLET/validator" --netuid "$id" --rounds "$KEEP/rounds" ;;
+round) id=$(netuid); "$PY" -m ohmward.validator open --network test --recording "$RECORDING" --key "$WALLET/validator" --netuid "$id" --rounds "$KEEP/rounds" ;;
 score)
   id=$(netuid)
   # These rounds ask about the same cuts as the exam on unseen data, and nobody may see how those ended before it is opened.
   [ -s "$KEEP/exam.txt" ] || { echo "not yet: open the exam first and save what it prints in $KEEP/exam.txt" >&2; exit 1; }
-  "$PY" -m ohmward.validator score --network test --key "$WALLET/validator" --netuid "$id" --rounds "$KEEP/rounds" ;;
+  "$PY" -m ohmward.validator score --network test --recording "$RECORDING" --key "$WALLET/validator" --netuid "$id" --rounds "$KEEP/rounds" ;;
 stop) stop_miners ;;
 *) sed -n '2,13p' "$0"; exit 1 ;;
 esac
