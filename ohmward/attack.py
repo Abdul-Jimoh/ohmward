@@ -2,125 +2,199 @@
 
     python3 -m ohmward.attack
 
-The rounds, the cuts and how they ended are real, from data/practice. The miners are made up: three owners whose models
-remove 35%, 30% and 25% of the reference's miss and then make errors of their own. One of them enters under many names.
-The last table is different: an owner with no model at all, against our real example miner.
-The answers go through the same pay code as real rounds, under rules 2 and, to compare, under rules 1. What the numbers
-show is how the rule behaves when some miners are better than others, not how good any real miner is.
+Each run is two weeks of hourly rounds. The cuts, the reference forecasts and how the cuts ended are real, from
+data/practice; that recording is 40 hours long, so each day is made by drawing its cuts again at random, with repeats.
+A "stormy" fortnight draws each day from one five-hour stretch only, so that the day's cuts behave alike.
+
+The miners are made up: three owners whose models remove 35%, 30% and 25% of the reference's miss and then make errors of
+their own. One of them enters under many names. In the last rows an owner with no model at all plays against our real
+example miner. The answers go through the same pay code as real rounds, under rules 2 and, to compare, under rules 1.
+What the numbers show is how the rule behaves, not how good any real miner is.
 """
 import datetime as dt
 import functools
 import os
 import random
+import sys
 from concurrent.futures import ProcessPoolExecutor
 
-from . import replay, rounds, scoring
+from . import replay, scoring
 
 SKILL = {"best": 0.35, "second": 0.30, "weakest": 0.25}  # the share of the reference's miss each owner's model removes
-OWN_ERROR = 60   # minutes, drawn once for each owner, cut and six hours
-NUDGE = 45       # minutes, for names "nudged at random"
-RUNS = 96
-TRICKS = {"one name": (1,), "3 minutes apart": (5, 20), "nudged at random": (5, 20), "taking turns": (5, 20), "random guesses": (5, 20)}
-SPLITS = 20
+OWN_ERROR = 60   # minutes, drawn once for each owner, cut and five hours
+NUDGE = 45       # minutes, for names "nudged"
+DAYS = 14
+RUNS = 24
+OLD_RUNS = 6     # the old rule is slower to work out, and is here only to compare
+STRETCH = 5      # hours
+START = dt.datetime(2027, 1, 4, tzinfo=dt.timezone.utc)
+APART = dt.timedelta(minutes=57)  # between rounds: the recording has 25 that closed, and they have to fit in one day
+
+
+def capped(minutes):
+    return min(max(minutes, 0), 480)
 
 
 @functools.cache
-def real_rounds():
-    """[(round, answers, outcomes)] for the eight-hour, hourly rounds of the practice recording that closed."""
-    minutes = lambda m: dt.timedelta(minutes=m)
-    done, board = replay.replay("data/practice", minutes(60), minutes(60), scoring.HORIZON)
-    return [(r, a, board["rounds"][r["id"]]["outcomes"]) for r, a in done if board["rounds"][r["id"]]["closed"]]
-
-
-def miners(seed, owner, trick, names):
-    """[(round, answers, outcomes)] with every owner answering, and `owner` doing so under this many names.
-
-    Names "taking turns" all run the same model, but each is reachable only in its own rounds, so it isn't asked in others.
-    """
-    r = random.Random(seed)
-    error = functools.cache(lambda *who_and_when: r.gauss(0, 1))
-    honest = [o for o in SKILL if o != owner]
-    entered = honest + [f"{owner} {j}" for j in range(names)]
-    out = []
-    for i, (round_, _, outcome) in enumerate(real_rounds()):
-        answers = {h: {} for h in entered}
+def real_cuts():
+    """[[(round, reference, end, always late, always soon, our example miner)]], one list for each cut that counts.
+    Times are in minutes after the lock, capped as they are scored. From the eight-hour, hourly rounds of the practice recording that closed."""
+    hour = dt.timedelta(hours=1)
+    done, board = replay.replay("data/practice", hour, hour, scoring.HORIZON)
+    closed = [(r, a, board["rounds"][r["id"]]["outcomes"]) for r, a in done if board["rounds"][r["id"]]["closed"]]
+    cuts = {}
+    for i, (round_, said, outcome) in enumerate(closed):
+        lock = dt.datetime.fromisoformat(round_["locks_at"])
         for c, info in round_["cuts"].items():
-            reference = dt.datetime.fromisoformat(info["reference"])
-            end = dt.datetime.fromisoformat(outcome[c].get("ended", info["reference"]))
-            model = lambda o: (end - reference) * SKILL[o] + dt.timedelta(minutes=OWN_ERROR * error(o, c, i // 6))
-            for o in honest:
-                answers[o][c] = reference + model(o)
-            for j in range(names):
-                minutes = 3 * j if trick == "3 minutes apart" else 0 if trick == "taking turns" or not j else NUDGE * error(j, c, i // 6)
-                nudge = dt.timedelta(minutes=minutes)
-                answers[f"{owner} {j}"][c] = reference + (nudge if trick == "random guesses" else model(owner) + nudge)
-        listed = [h for h in entered if trick != "taking turns" or h in honest or int(h.split()[1]) == i % names]
-        out.append(({**round_, "miners": sorted(listed)}, {h: answers[h] for h in listed}, outcome))
-    return out
+            if "ended" in outcome[c]:
+                times = (dt.datetime.fromisoformat(info["reference"]), dt.datetime.fromisoformat(outcome[c]["ended"]),
+                         *(said[m][c] for m in ("always-late", "always-soon", "simple")))
+                cuts.setdefault(c, []).append((i, *(capped((t - lock).total_seconds() / 60) for t in times)))
+    return [cuts[c] for c in sorted(cuts)]
 
 
-def no_model(seed, guess, names):
-    """[(round, answers, outcomes)]: the real example miner, against an owner who only repeats a guess ("always-late" or
-    "always-soon"). Each name says it on its own part of the cuts and repeats the reference on the rest."""
-    r = random.Random(seed)
-    mine = functools.cache(lambda cut: r.randrange(names))
+def fortnight(r, stormy=False, days=DAYS):
+    """[(day, round in the day, lock, [(cut, reference, end, late, soon, example)])], drawn with r."""
+    real = real_cuts()
+    stretches = {}
+    for asks in real:
+        stretches.setdefault(asks[0][0] // STRETCH, []).append(asks)
     out = []
-    for round_, said, outcome in real_rounds():
-        answers = {"example": said["simple"], **{f"guesser {j}": {} for j in range(names)}}
-        for c in round_["cuts"]:
-            for j in range(names):
-                answers[f"guesser {j}"][c] = said[guess if mine(c) == j else "baseline"][c]
-        out.append(({**round_, "miners": sorted(answers)}, answers, outcome))
+    for day in range(days):
+        rounds = {}
+        for n, asks in enumerate(r.choices(stretches[r.choice(sorted(stretches))] if stormy else real, k=len(real))):
+            for i, *times in asks:
+                rounds.setdefault(i, []).append((f"{day}-{n}", *times))
+        out += [(day, i, START + dt.timedelta(days=day) + i * APART, rounds[i]) for i in sorted(rounds)]
     return out
 
 
-def shares(judged, rules):
-    """{owner: share of pay}, adding up an owner's names."""
+def play(seed, owner, trick, names, renew="", stormy=False, days=DAYS):
+    """[(round, answers, outcomes)] with everyone answering, and `owner` doing so under this many names.
+
+    owner: one of SKILL, or "nobody", who has no model and plays against our example miner.
+    trick, for an owner with a model:
+      "one name", "3 minutes apart", "nudged"  (each name's answers moved at random)
+      "taking turns"  every name gives the one model's answers, but each can be reached only in its own rounds
+      "splitting"     each name uses the model on its own share of the cuts and repeats the reference on the rest
+    For "nobody": "late" or "soon", said by each name on its own share of the cuts, with the reference on the rest; or
+    "random", the reference moved at random for every name.
+    renew: "daily" registers every name again each day, "losers" only those behind the reference so far.
+    """
+    r = random.Random(f"{seed} {owner} {trick}")
+    chance = functools.cache(lambda *what_and_when: r.gauss(0, 1))
+    whose = functools.cache(lambda cut: r.randrange(names))
+    honest = ["example"] if owner == "nobody" else [o for o in SKILL if o != owner]
+    born, lead, today, out = [0] * names, [0.0] * names, 0, []
+    for day, i, lock, cuts in fortnight(random.Random(seed), stormy, days):
+        if day != today:
+            today = day
+            for j in range(names):
+                if renew == "daily" or renew == "losers" and lead[j] <= 0:
+                    born[j], lead[j] = day, 0.0
+        turn = [j for j in range(names) if trick != "taking turns" or j == i % names]
+        entered = honest + [f"{owner} {j}.{born[j]}" for j in turn]
+        said = {h: {} for h in entered}
+        at = lambda m: lock + dt.timedelta(minutes=m)
+        for c, reference, end, late, soon, example in cuts:
+            model = lambda o: reference + (end - reference) * SKILL[o] + OWN_ERROR * chance(o, c, i // STRETCH)
+            for o in honest:
+                said[o][c] = at(example if o == "example" else model(o))
+            for j in turn:
+                if owner == "nobody":
+                    guess = {"late": late, "soon": soon}.get(trick, 0) if whose(c) == j else reference
+                    answer = reference + NUDGE * chance(j, c, i // STRETCH) if trick == "random" else guess
+                elif trick == "splitting":
+                    answer = model(owner) if whose(c) == j else reference
+                else:
+                    moved = 3 * j if trick == "3 minutes apart" else NUDGE * chance(j, c, i // STRETCH) if trick == "nudged" and j else 0
+                    answer = model(owner) + moved
+                said[f"{owner} {j}.{born[j]}"][c] = at(answer)
+                lead[j] += abs(reference - end) - abs(capped(answer) - end)
+        round_ = {"id": f"{day}-{i:02}", "locks_at": lock.isoformat(), "horizon_at": at(480).isoformat(), "rules": 2,
+                  "miners": sorted(entered), "cuts": {c: {"reference": at(reference).isoformat()} for c, reference, *_ in cuts}}
+        out.append((round_, said, {c: {"status": "ended", "ended": at(end).isoformat()} for c, _, end, *_ in cuts}))
+    return out
+
+
+def shares(judged, rules=2):
+    """{owner: share of pay}, adding up an owner's names. All zeros if nobody is paid."""
     out = dict.fromkeys(sorted({h.split()[0] for r, *_ in judged for h in r["miners"]}), 0.0)
     for h, m in scoring.scoreboard([({**r, "rules": rules}, a, o) for r, a, o in judged])["miners"].items():
         out[h.split()[0]] += m["share"]
     return out
 
 
-def run(job):
-    owner, trick, names, seed = job
-    judged = miners(seed, owner, trick, names)
-    return [shares(judged, rules) for rules in (1, 2)]
+def average(owner, trick, names, renew="", stormy=False, runs=RUNS, rules=2):
+    """{owner: share of pay}, averaged over the runs."""
+    got = [shares(play(seed, owner, trick, names, renew, stormy), rules) for seed in range(runs)]
+    return {o: sum(x[o] for x in got) / runs for o in got[0]}
 
 
-def run_no_model(job):
-    return [shares(no_model(*job), rules)["guesser"] for rules in (1, 2)]
+def rounds_until_paid(model, seed, days=28):
+    """How many rounds a newcomer has to answer before its lead passes the luck test, or None within these days.
+    model: the share of the reference's miss it removes, or "example" for our example miner."""
+    r = random.Random(f"{seed} {model}")
+    chance = functools.cache(lambda *what_and_when: r.gauss(0, 1))
+    leads = {}
+    for n, (_, i, _, cuts) in enumerate(fortnight(random.Random(seed), days=days), 1):
+        for c, reference, end, _, _, example in cuts:
+            answer = example if model == "example" else reference + (end - reference) * model + OWN_ERROR * chance(c, i // STRETCH)
+            leads[c] = leads.get(c, 0) + abs(reference - end) - abs(capped(answer) - end)
+        if scoring.times_chance(leads) >= scoring.PROOF:
+            return n
+    return None
 
 
-def average(owner, trick, names, runs=RUNS, each=map):
-    """[{owner: share} under rules 1, the same under rules 2], averaged over the runs, and twice the standard error of
-    `owner`'s average under rules 2."""
-    got = list(each(run, [(owner, trick, names, seed) for seed in range(runs)]))
-    old, new = ({o: sum(x[i][o] for x in got) / len(got) for o in SKILL} for i in (0, 1))
-    return old, new, 2 * (sum((x[1][owner] - new[owner]) ** 2 for x in got) ** 0.5) / len(got)
+ROWS = [(owner, "one name", 1) for owner in SKILL] + [
+    ("best", "nudged", 5), ("best", "nudged", 20), ("best", "3 minutes apart", 20), ("best", "taking turns", 20),
+    ("second", "nudged", 20), ("second", "taking turns", 20), ("second", "taking turns", 20, "daily"),
+    ("weakest", "nudged", 20), ("weakest", "3 minutes apart", 20), ("weakest", "taking turns", 5), ("weakest", "taking turns", 20)]
+NO_MODEL = [("nobody", trick, n, renew) for trick, n, renew in (
+    ("late", 20, ""), ("late", 20, "losers"), ("late", 20, "daily"), ("soon", 20, "losers"), ("random", 20, "daily"))]
+STORMY = [("best", "one name", 1), ("best", "nudged", 20), ("best", "taking turns", 20, "daily"), ("second", "one name", 1),
+          ("second", "taking turns", 20, "daily"), ("nobody", "late", 20, "daily")]
+
+
+def _run(job):
+    row, seed, stormy = job
+    judged = play(seed, *row, stormy=stormy)
+    return shares(judged, 1) if seed < OLD_RUNS else None, shares(judged, 2)
+
+
+def _wait(job):
+    return rounds_until_paid(*job)
+
+
+def table(rows, stormy, pool):
+    got = list(pool.map(_run, [(row, seed, stormy) for row in rows for seed in range(RUNS)], chunksize=2))
+    for k, row in enumerate(rows):
+        owner, trick, names, *renew = row
+        mine = got[k * RUNS:(k + 1) * RUNS]
+        old, new = ([x[i][owner] for x in mine if x[i]] for i in (0, 1))
+        mean = sum(new) / RUNS
+        margin = 2 * sum((x - mean) ** 2 for x in new) ** 0.5 / RUNS
+        label = f"{'no model' if owner == 'nobody' else owner}, " + ("one name" if names == 1 else f"{names} names, {trick}")
+        label += {"daily": ", all new every day", "losers": ", losers replaced daily"}.get("".join(renew), "")
+        print(f"{label:<52}{sum(old) / OLD_RUNS:>8.0%}{mean:>10.0%} +-{margin:>3.0%}{sum(not any(x[1].values()) for x in mine) / RUNS:>18.0%}")
 
 
 def main():
-    print(f"share of the pay, average of {RUNS} runs over {len(real_rounds())} real rounds\n")
-    print(f"{'':<42}{'rules 1: that owner':>21}{'rules 2: that owner':>21}{'best / second / weakest':>26}")
-    with ProcessPoolExecutor(max(1, (os.cpu_count() or 2) - 2)) as pool:
-        each = functools.partial(pool.map, chunksize=4)
-        for owner in SKILL:
-            for trick, counts in TRICKS.items():
-                if trick == "random guesses" and owner != "weakest":
-                    continue
-                for names in counts:
-                    old, new, margin = average(owner, trick, names, each=each)
-                    label = f"{owner} owner, " + ("one name" if names == 1 else f"{names} names, {trick}")
-                    print(f"{label:<42}{old[owner]:>21.0%}{new[owner]:>15.0%} +-{margin:>3.0%}{' / '.join(f'{x:.0%}' for x in new.values()):>26}")
-        first = [max(new.values()) for _, new in each(run, [("best", "one name", 1, seed) for seed in range(RUNS)])]
-        print(f"\nwith one name each, whoever did best in a run took {sum(first) / RUNS:.0%} of its pay under rules 2, on average")
-        print(f"\nan owner with no model against our example miner, average of {SPLITS} random splits of the cuts among the names")
-        for guess in ("always-late", "always-soon"):
-            for names in (1, 5, 20):
-                old, new = zip(*pool.map(run_no_model, [(seed, guess, names) for seed in range(SPLITS)]))
-                print(f"{guess + f', {names} name' + 's' * (names > 1):<42}{sum(old) / SPLITS:>21.0%}{sum(new) / SPLITS:>15.0%}"
-                      f"   from {min(new):.0%} to {max(new):.0%}")
+    real_cuts()  # once here, so the copies below start with it
+    head = f"{'':<52}{'rules 1':>8}{'rules 2':>10}{'nobody is paid':>24}"
+    with ProcessPoolExecutor(max(1, (os.cpu_count() or 2) - 1)) as pool:
+        print(f"One owner's share of the pay, average of {RUNS} made-up fortnights. Three owners with a model:\n\n{head}")
+        table(ROWS, False, pool)
+        print(f"\nAn owner with no model, against our example miner:\n\n{head}")
+        table(NO_MODEL, False, pool)
+        print(f"\nStormy: each day's cuts behave alike.\n\n{head}")
+        table(STORMY, True, pool)
+        print("\nRounds a newcomer answers before it can be paid, with a round every hour (100 newcomers each):\n")
+        for model in (0.35, 0.25, 0.15, 0.10, "example"):
+            waits = sorted(w or sys.maxsize for w in pool.map(_wait, [(model, seed) for seed in range(100)], chunksize=5))
+            shown = lambda w: "over four weeks" if w == sys.maxsize else str(w)
+            label = "our example miner" if model == "example" else f"removes {model:.0%} of the reference's miss"
+            print(f"{label:<42}half of them by {shown(waits[49]):>4}, nine in ten by {shown(waits[89])}")
 
 
 if __name__ == "__main__":

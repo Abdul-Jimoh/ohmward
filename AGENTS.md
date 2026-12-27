@@ -30,7 +30,7 @@ Python 3.10 to 3.14. The first six need nothing installed: they use only the sta
 python3 -m ohmward.replay        # past rounds on recorded cuts: example miners, cheats, the company's estimate
 python3 -m ohmward.measure       # how far off the networks' own estimates are
 python3 -m ohmward.exam practice # the model against the company's estimate and the reference, on held-out parts of data/practice
-python3 -m ohmward.attack        # one owner, many names: share of pay under the old and new rule (a minute or two)
+python3 -m ohmward.attack        # one owner, many names, over made-up fortnights: share of pay under the old and new rule (a minute or two)
 python3 -m ohmward.exam odds      # how likely the exam is to come out each way, if the model is as good as on data/practice
 python3 -m ohmward.validator score --recording data/sample
 
@@ -50,10 +50,17 @@ scripts/local.sh down
 | Repeating the reference earns nothing | `tests/test_scoring.py::test_matching_the_reference_earns_nothing` |
 | Skipping cuts is worse than repeating the reference | `::test_skipping_a_cut_costs_more_than_copying_the_reference` |
 | A miner is paid for what it adds to those ranked above it that day, in new rounds only | `tests/test_ranking.py::test_second_place_is_paid_for_what_it_takes_off_the_average_above_it`, `::test_each_day_is_ranked_by_itself`, `::test_published_rounds_keep_paying_each_miner_for_its_own_minutes` |
-| A better newcomer is paid from its first round | `::test_a_better_newcomer_is_paid_from_its_first_round` |
-| A guess that is only sometimes lucky isn't paid for its lucky day | `::test_a_guess_that_is_only_sometimes_lucky_isnt_paid_for_its_lucky_day` |
-| 5 and 20 names nudged or 3 minutes apart win a weak owner little; random guesses win nothing against skilled miners | `::test_a_weak_owner_wins_little_with_many_names`, `::test_random_guesses_under_many_names_win_nothing` |
-| Many names still pay: nudged, taking turns, or no model against weak miners (known holes) | `::test_what_is_left_the_best_owner_still_gains_from_extra_names`, `::test_what_is_left_names_that_take_turns_still_gain`, `::test_what_is_left_no_model_wins_by_luck_against_weak_miners`, `python3 -m ohmward.attack` |
+| Nobody is paid until their lead is 3 times what chance gives, over at least 9 different cuts | `tests/test_proof.py::test_eight_cuts_are_never_enough_and_nine_equal_leads_are`, `::test_a_lead_smaller_than_its_ups_and_downs_isnt_proof`, `::test_asking_about_the_same_cuts_again_isnt_more_proof` |
+| Once a miner passes, its earlier rounds count too | `tests/test_proof.py::test_a_newcomer_waits_and_then_its_earlier_days_count_too` |
+| A missed round counts as repeating the reference, however it was missed; a blank in an answered round costs an hour | `tests/test_missed.py::test_a_missed_round_counts_as_repeating_the_reference`, `::test_both_ways_of_missing_a_round_pay_the_same`, `::test_leaving_some_cuts_blank_still_costs_an_hour_each` |
+| A newcomer isn't marked down for rounds before it was first asked | `tests/test_missed.py::test_rounds_before_a_miner_was_first_asked_arent_held_against_it` |
+| The published rounds use neither check | `tests/test_proof.py::test_the_published_rounds_need_no_proof`, `tests/test_missed.py::test_the_published_rounds_are_paid_without_stand_ins` |
+| Names that take turns win nothing, new names included | `tests/test_attack.py::test_taking_turns_wins_nothing`, `::test_taking_turns_wins_nothing_even_for_the_best_owner`, `::test_taking_turns_with_fresh_names_wins_nothing` |
+| 20 names with no model win nothing by luck, even if replaced daily | `::test_an_owner_with_no_model_wins_nothing_by_luck` |
+| Each of the two checks is needed | `::test_each_fix_is_needed` |
+| Names that pass honestly and then cheat win nothing from it | `::test_names_that_prove_themselves_and_then_cheat_win_nothing_from_it` |
+| Nudged names still pay a good miner; in a storm, new names taking turns get a little (known holes) | `::test_what_is_left_nudged_names_still_gain`, `::test_what_is_left_in_a_storm_fresh_names_that_take_turns_get_a_little`, `python3 -m ohmward.attack` |
+| How long a newcomer waits | `::test_a_strong_newcomer_waits_less_than_a_day_and_a_weak_one_much_longer`, the last table of `python3 -m ohmward.attack` |
 | Same answers share one payment, compared as they are scored | `tests/test_scoring.py::test_identical_miners_share_one_payment`, `::test_answers_that_score_the_same_share_even_if_they_look_different` |
 | Nothing is paid until a round closes | `::test_nothing_is_paid_until_the_round_closes` |
 | It doesn't matter when a validator does the sums, and two agree | `::test_the_sums_dont_depend_on_when_they_are_done`, `::test_two_validators_with_one_recording_agree` |
@@ -76,17 +83,19 @@ scripts/local.sh down
 - A local chain paused for hours falls behind the drand beacon and can't reveal weights for a long time. Run `scripts/local.sh down` and `up` before `score`.
 - No example miner clearly beats the reference: +2.8 minutes in the default replay, +1.1 with `--horizon 240 --every 30`, and 0.7 worse in `exam practice`.
 - Weather was tried on `data/practice` and not used. That test needs downloaded forecasts and isn't in the repo.
-- The reference was chosen on `data/practice`, so its lead over the company's estimate there is flattering. With `--horizon 480 --every 30` the company's estimate is still 0.9 minutes ahead. With `--horizon 240 --every 30`, `always-late` earns the most on `data/sample`. Rounds use 480.
+- The reference was chosen on `data/practice`, so its lead over the company's estimate there is flattering. With `--horizon 480 --every 30` the company's estimate is still 0.9 minutes ahead. With `--horizon 240 --every 30`, `always-late` is 1.6 minutes ahead of the reference on `data/sample`, far from passing the luck test. Rounds use 480.
 - `measure` and the two published rounds take a cut's last end, not the first one that stood for an hour.
 - The two live rounds were made with the first reference and first example miner. Both are in the git history at 1d6852d.
 - `Recording` ends for Northern Powergrid can't be trusted when the recorder was down at the time; `forecast.lives` treats them as "at least this long".
 - Local chain only. `sealed.json` records the block each fingerprint was in, but those chains ran on the author's machine (the two rounds were on two different local chains, and the first is gone), so it is not independent proof of time.
 - One validator has run. Agreement between two is tested on the scoring function, not on a network.
 - `//Name` keys are public development keys. `chain.refuse_dev_key` stops them being used off a local chain.
-- Extra names still pay, in `ohmward.attack`: the best owner goes from 74% to 91% with 20 randomly nudged names; the second from 20% to 48% and the weakest from 3% to 30% with 20 names taking turns.
-- "Taking turns" works because `validator.open_round` lists only miners with a published address and `added` measures a name only on rounds it was asked in. Not tried on a chain. A freshly registered name each day does the same.
-- An owner with no model takes 96% of the pay from the example miner with 20 names (79% under rules 1), by splitting "always late" across them. Against simulated miners with real skill, random guesses under 20 names earn nothing.
-- Whoever does best takes about 91% of the pay in a simulated run, with one name each. If nobody beats the reference, nobody is paid; if somebody does by luck, the shares still add up to 100%.
+- Extra names still pay, in `ohmward.attack`: with 20 randomly nudged names the best owner goes from 83% to 88%, the second from 19% to 30%, the weakest from 2% to 5%.
+- The luck test counts cuts as separate. When a day's cuts are made alike ("stormy"), the best owner gets 14% by taking turns under 20 new names a day (89% honestly), the second 4%.
+- The attack simulation draws again from the 68 cuts of a calm 40 hours, and its skilled miners are made up. It runs the pay code, not a chain.
+- Nobody passes the luck test on `data/practice`: the example miner's lead is 0.6 times what chance gives, where 3 is needed. In simulated weeks it would need about 600 hourly rounds. Until somebody passes, weights go to uid 0, the subnet owner's slot.
+- A lead is added up over every round in the folder, so a miner that passed and then got worse keeps its pass until its losses use it up. It still earns only on days it beats the reference.
+- `times_chance` counts a cut once for each id. A network that listed one fault under several ids would count as several cuts.
 - Northern Powergrid lists a cut as a row per postcode. If one row turned to restored in a pass where the others didn't change, the whole cut would be read as restored. It never happened in `data/practice` (77 such cuts).
 - A cut listed as off at the horizon, then published as restored just before it, then lost in a recording gap, then off again counts as "outlasted" where "can't tell" would be right. The window is a few minutes.
 - `score` counts every round in the folder. Nothing drops old rounds, so a miner that leaves keeps its share until they are removed.
