@@ -63,6 +63,26 @@ def test_a_guess_that_is_only_sometimes_lucky_isnt_paid_for_its_lucky_day():
     assert got["late"] == 0 and got["honest"] == 150
 
 
+def test_a_miner_has_to_beat_the_reference_that_day_too():
+    """Good on the first day, worse than the reference on the second, where it would have steadied the average."""
+    one = judged([100], day=1, up_and_down=[100], first=[200])
+    two = judged([100], day=2, reference=130, up_and_down=[131], first=[80])
+    assert added(one, two) == {"up_and_down": 100, "first": 10}
+
+
+def test_rounds_under_the_old_rules_dont_count_towards_the_new_ones():
+    old = judged([100, 100, 100], day=1, rules=1, late=[480] * 3)
+    assert added(old, judged([480], day=2, late=[480]))["late"] == 280
+
+
+def test_copies_asked_in_different_rounds_are_one_miner():
+    """b joined for the last two rounds and is slightly closer, so it speaks for the pair there: 131 each. In the first
+    round a does: 130. The pair is paid for each round once."""
+    first = judged([100, 250], hour=0, a=[110, 240])
+    later = [judged([100, 250], hour=h, a=[110, 240], b=[110, 241]) for h in (1, 2)]
+    assert added(first, *later) == {"a": 196, "b": 196}
+
+
 def test_a_blank_costs_an_hour():
     assert added(judged([100, 100], all=[100, 100], some=[100, None])) == {"all": 200, "some": 0}
     assert added(judged([100, 100], some=[100, None]))["some"] == 40
@@ -96,3 +116,15 @@ def test_what_is_left_the_best_owner_still_gains_from_extra_names():
     share = {n: attack.average("best", "nudged at random" if n > 1 else "one name", n, runs=24)[1] for n in (1, 5, 20)}
     assert share[1]["best"] < share[5]["best"] < share[20]["best"]
     assert share[1]["second"] > share[20]["second"] > 0
+
+
+def test_what_is_left_names_that_take_turns_still_gain():
+    """A known hole: a name is measured only on the rounds it was asked in."""
+    one, many = (attack.average("weakest", trick, n, runs=16)[1] for trick, n in (("one name", 1), ("taking turns", 20)))
+    assert one["weakest"] < 0.1 < 0.2 < many["weakest"]
+
+
+def test_what_is_left_no_model_wins_by_luck_against_weak_miners():
+    """A known hole while no miner clearly beats the reference."""
+    share = {n: sum(attack.run_no_model((seed, "always-late", n))[1] for seed in range(4)) / 4 for n in (1, 20)}
+    assert share[1] == 0 and share[20] > 0.5

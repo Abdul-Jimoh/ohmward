@@ -2,6 +2,7 @@
 
     python3 -m ohmward.exam count --recording FOLDER      how many cuts the unseen recording has. Nothing about any one cut or forecast
     python3 -m ohmward.exam practice                      the same sums inside the practice recording, held out in turn
+    python3 -m ohmward.exam odds                          how likely each result is, if unseen cuts are like the practice ones
     python3 -m ohmward.exam open --recording FOLDER       the exam. Meant to be run once
 
 Every half hour we ask about each cut that is off and counts by the pay rule (`Cut.counts`), and every ask counts the same, as in the pay rule. Averaging a cut's
@@ -22,7 +23,7 @@ WHAT COUNTS AS A PASS, written before the unseen recording was opened:
 WHEN IT IS OPENED: once there are 400 settled cuts, 25 cuts that lasted over 3 hours and 15 over 6. It was 100 settled
 until 26 December, when only the number of unseen cuts was known (10): in a simulation from the practice cuts, 100 would
 miss a real gain of the size seen there about three times in four, and 400 about one time in five (one in four after the
-change of 27 December below). 5 January is the last
+change of 27 December below: `exam odds`). 5 January is the last
 day recorded for it. If there are still too few cuts then, the result is undecided.
 
 An end stands once the power has been back for an hour, as in the pay rule. This was decided on 27 December, before the
@@ -164,13 +165,13 @@ def average(by_cut, name):
     return sum(x[name] for x in by_cut.values()) / sum(x["asks"] for x in by_cut.values())
 
 
-def better(by_cut, rival, seed=1):
+def better(by_cut, rival, seed=1, draws=DRAWS):
     """(average loss saved against a rival, share of redraws in which the model still wins). Whole cuts are redrawn, not
     asks: twenty asks about one long cut are one piece of evidence."""
     saved = [x[rival] - x["model"] for x in by_cut.values()]
     r = random.Random(seed)
-    wins = sum(sum(r.choices(saved, k=len(saved))) > 0 for _ in range(DRAWS))
-    return average(by_cut, rival) - average(by_cut, "model"), wins / DRAWS
+    wins = sum(sum(r.choices(saved, k=len(saved))) > 0 for _ in range(draws))
+    return average(by_cut, rival) - average(by_cut, "model"), wins / draws
 
 
 def report(marks):
@@ -188,7 +189,7 @@ def report(marks):
             print(line)
 
 
-def verdict(marks):
+def verdict(marks, draws=DRAWS):
     """{question: "passed", "behind" or "ahead, not surely"} and the exam's result, by the rule at the top."""
     both = {}
     for h in LIMITS:
@@ -199,9 +200,9 @@ def verdict(marks):
     out = {}
     for question, main, every in (("end", marks["end"], [marks["end"]]), ("beyond", both, [both, *(marks[h] for h in LIMITS)])):
         rivals = RIVALS[question]
-        if not all(every) or any(better(by_cut, r)[0] <= 0 for by_cut in every for r in rivals):
+        if not all(every) or any(average(by_cut, r) <= average(by_cut, "model") for by_cut in every for r in rivals):
             out[question] = "behind"
-        elif all(better(main, r)[1] >= SURE for r in rivals):
+        elif all(better(main, r, draws=draws)[1] >= SURE for r in rivals):
             out[question] = "passed"
         else:
             out[question] = "ahead, not surely"
@@ -211,7 +212,7 @@ def verdict(marks):
 
 def counts(recording, since):
     """How many cuts there are. Says nothing about any one cut, or about how any forecast did. A few settled cuts are never
-    scored: they ended before the first half hour we ask at, or a gap hid the answer (on practice, 60 of 70 have a scored end).
+    scored: they ended before the first half hour we ask at, or a gap hid the answer (on practice, 62 of 73 have a scored end).
     A long cut counts only if we could ask about it in time: some are first listed when already off for hours."""
     out = dict.fromkeys(NEEDED, 0)
     for cut in recording.cuts.values():
@@ -239,9 +240,19 @@ def held_out(recording, blocks=6):
     return mark(asked, lambda cut: known[block[cut.id]])
 
 
+def odds(marks, cuts, runs=200, draws=200):
+    """{result: how often it comes out}, if this many unseen cuts were drawn from the practice ones. Good to about 6 points."""
+    ids, r = sorted(set().union(*marks.values())), random.Random(1)
+    out = dict.fromkeys(("passed", "undecided", "failed"), 0)
+    for _ in range(runs):
+        drawn = r.choices(ids, k=cuts)
+        out[verdict({q: {i: by[c] for i, c in enumerate(drawn) if c in by} for q, by in marks.items()}, draws)[1]] += 1 / runs
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("do", choices=("count", "practice", "open"))
+    ap.add_argument("do", choices=("count", "practice", "odds", "open"))
     ap.add_argument("--recording", help="the unseen recording, for count and open")
     a = ap.parse_args()
     practice = Recording("data/practice")
@@ -249,6 +260,11 @@ def main():
         marks = held_out(practice)
         report(marks)
         print("\nby the exam's rule:", "; ".join(f"{q}: {v}" for q, v in verdict(marks)[0].items()))
+        return
+    if a.do == "odds":
+        marks = held_out(practice)
+        for cuts in (100, 200, NEEDED["settled"]):
+            print(f"{cuts} cuts: " + ", ".join(f"{k} {v:.0%}" for k, v in odds(marks, cuts).items()))
         return
     if not a.recording:
         ap.error("say which recording")

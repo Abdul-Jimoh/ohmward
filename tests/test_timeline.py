@@ -130,6 +130,7 @@ def test_an_end_stands_once_the_power_was_back_for_an_hour(feed):
     r = reopened(feed, off_again=120)
     assert r.outcome("INCD-1", asked=at(30)).ended == at(58)
     assert r.outcome("INCD-1", asked=at(200)).ended == at(300)  # asked about the second outage
+    assert r.outcome("INCD-1", asked=at(120)).ended == at(300)  # and from the very moment it was seen off again
     assert r.outcome("INCD-1").ended == at(300)                 # the published rounds' rule
 
 
