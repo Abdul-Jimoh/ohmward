@@ -67,9 +67,11 @@ def main():
           + (f" ({len(done) - len(paid)} more pay nothing: we weren't recording when they closed)" if len(paid) < len(done) else ""))
     print(f"each miner was asked {sum(c.values())} times about {len(distinct)} different cuts that count: "
           f"{c['ended']} ended in time, {c['outlasted']} outlasted the horizon, {c['void']} don't count\n")
-    print(f"{'miner':<18}{'minutes closer than the reference':>34}{'share of pay':>15}")
+    print(f"{'miner':<18}{'minutes closer than the reference':>34}{'lead / chance':>16}{'share of pay':>15}")
     for h, m in sorted(board["miners"].items(), key=lambda x: (-x[1]["share"], -x[1]["minutes_closer"])):
-        print(f"{h:<18}{m['minutes_closer']:>34.1f}{m['share']:>15.1%}" + (f"   shares with {', '.join(m['same_as'])}" if m["same_as"] else ""))
+        print(f"{h:<18}{m['minutes_closer']:>34.1f}{m['times_chance']:>16.1f}{m['share']:>15.1%}" + (f"   shares with {', '.join(m['same_as'])}" if m["same_as"] else ""))
+    if not any(m["share"] for m in board["miners"].values()):
+        print(f"\nNobody is paid: a lead has to be {scoring.PROOF} times what chance would give.")
 
 
 if __name__ == "__main__":

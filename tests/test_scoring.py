@@ -6,6 +6,8 @@ from conftest import at, npg, ukpn
 
 from ohmward import forecast, model, rounds, scoring
 
+pytestmark = pytest.mark.usefixtures("any_lead_counts")  # one small round can't pass the luck test: see test_proof.py
+
 
 @pytest.fixture
 def day(feed):
@@ -36,7 +38,7 @@ def board(feed, answers):
 
 def test_matching_the_reference_earns_nothing(day):
     m = board(day, {"echo": everywhere(200), "good": {"A": at(110), "B": at(390), "C": at(700)}})["miners"]
-    assert m["echo"] == {"minutes_closer": 0.0, "same_as": [], "share": 0.0}
+    assert m["echo"] == {"minutes_closer": 0.0, "same_as": [], "times_chance": 0.0, "share": 0.0}
     assert m["good"]["share"] == 1.0
 
 

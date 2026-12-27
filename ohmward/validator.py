@@ -126,10 +126,12 @@ def show(loaded, board):
           f"horizon, {c['open']} undecided, {c['void']} don't count")
     if not board["closed_rounds"]:
         print(f"nothing is paid until a round closes; the first closes at {loaded[0][0]['closes_at'][:16]} UTC")
-    print("  miner     minutes closer than the reference   share of pay")
+    new = any(m["times_chance"] is not None for m in board["miners"].values())
+    print("  miner     minutes closer than the reference   share of pay" + (f"   lead / chance (needs {scoring.PROOF})" if new else ""))
     for h, m in sorted(board["miners"].items(), key=lambda x: -x[1]["minutes_closer"]):
         same = f"   same answers as {', '.join(x[:8] for x in m['same_as'])}" if m["same_as"] else ""
-        print(f"  {h[:8]}  {m['minutes_closer']:>10.1f}   {m['share']:>28.1%}{same}")
+        lead = f"{m['times_chance']:>16.1f}" if m["times_chance"] is not None else " " * 16 * new
+        print(f"  {h[:8]}  {m['minutes_closer']:>10.1f}   {m['share']:>28.1%}{lead}{same}")
 
 
 async def set_weights(a, board):
@@ -144,7 +146,7 @@ async def set_weights(a, board):
         weights = {uid[h]: m["share"] for h, m in board["miners"].items() if m["share"] and h in uid}
         weights = weights or {BURN_UID: 1.0}
         chain.must(await client.execute(bt.SetWeights(netuid=a.netuid, weights=weights), chain.key(a.key)), "setting weights")
-        print(f"weights sent to netuid {a.netuid}: {weights}" + ("  (nobody beat the reference)" if BURN_UID in weights else ""))
+        print(f"weights sent to netuid {a.netuid}: {weights}" + ("  (nobody is ahead of the reference by more than luck)" if BURN_UID in weights else ""))
 
 
 def main():

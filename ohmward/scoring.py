@@ -2,7 +2,8 @@
 
 The rule: each day miners are ranked by how much closer they were than the published reference forecast,
 over every cut on the list. Each is paid for the minutes it takes off the average answer of those ranked above it (the
-first, off the reference), and miners who give the same answers share one payment.
+first, off the reference), miners who give the same answers share one payment, and nobody is paid until their lead over
+the reference is clearly bigger than luck.
 
 Each round looks HORIZON ahead. A cut still off by then counts as "at least that long", and an answer later than that
 means the same thing. A round pays nothing until it closes, one quiet hour after its horizon: before that, the short
@@ -10,9 +11,11 @@ cuts have ended and the long ones haven't, which would favour whoever guesses sh
 The recording is always read as it stood at closing, so it doesn't matter when a validator does the sums.
 
 Rounds carry the number of the rules they were published under, and are always scored by those. Rules 2 differ from
-1 (a round with no number) in five ways:
+1 (a round with no number) in six ways:
   * Pay is for what a miner adds to those ranked above it that day (`added`). Under rules 1 each was paid for its own
     minutes, whatever others had said, so one owner could be paid again for every slightly different name.
+  * A miner is paid only once its lead over the reference is PROOF times what chance would give (`times_chance`).
+    Otherwise an owner with no model could enter many guesses under many names and be paid for the lucky ones.
   * Once a miner has been asked, a round it misses counts as repeating the reference (`stand_in`). Otherwise names could
     take turns answering, and only those that met good rounds would be judged.
   * A cut seen off after the horizon outlasted it, even if we weren't recording at the horizon itself or never learned
@@ -31,6 +34,7 @@ HORIZON = dt.timedelta(hours=8)
 SETTLING = QUIET + MAX_GAP
 MISSING = -60.0    # an unanswered cut costs this, so skipping a hard one never beats copying the reference
 SAME = 2.0         # minutes; typical difference below this and two miners count as one
+PROOF = 3          # a lead must be this many times what chance would give, which takes at least 9 different cuts
 
 
 def _minutes(a, b):
@@ -194,11 +198,23 @@ def stand_in(pool, first):
     return out
 
 
+def times_chance(leads):
+    """Rules 2: how many times bigger a miner's total lead is than chance would give. leads: {cut: minutes closer than the
+    reference, added up over every round that asked about it}.
+
+    If each cut were as likely to go for the miner as against it, the total would typically be the root of the summed
+    squares. Rounds that ask about the same cut aren't separate luck, so they count as one. n cuts can't give more than
+    the root of n. Cuts are taken to be separate from each other, which isn't quite so in a storm.
+    """
+    chance = sum(x * x for x in leads.values()) ** 0.5
+    return sum(leads.values()) / chance if chance else 0.0
+
+
 def added(mean, proven, teams, asked):
     """Rules 2: {hotkey: minutes it took off the average answer of those ranked above it, over one day}.
 
     Ranked by the day's average, best first. A miner is ranked only if it beat the reference that day and is in `proven`:
-    it beat the reference over all the rounds being scored too. One that makes the average worse earns nothing and is
+    its lead over all the rounds being scored is bigger than luck. One that makes the average worse earns nothing and is
     left out of the average the next one is measured against. A group is ranked once, by its best member, and its useful
     members split what it earns. A blank costs MISSING, as in `gains`. Rounds from before a miner was first asked don't
     count for or against it, so one that joined late can still come first.
@@ -237,7 +253,10 @@ def pay(rounds, read):
 
 
 def scoreboard(judged):
-    """judged: [(round, answers, outcomes)]. Rounds under rules 2 are paid day by day (UTC, by when answers locked)."""""
+    """judged: [(round, answers, outcomes)]. Rounds under rules 2 are paid day by day (UTC, by when answers locked).
+
+    `times_chance` is None for a miner that has only been in rounds under rules 1, which don't use it.
+    """
     hotkeys = sorted({h for r, *_ in judged for h in r["miners"]})
     board = {"rounds": {}, "days": {}, "miners": {}}
     pools, first = {}, {}
@@ -260,7 +279,9 @@ def scoreboard(judged):
                 for h, by_cut in g.items():
                     for c, x in by_cut.items():
                         leads[h][c] = leads[h].get(c, 0) + round(1000 * x)  # whole numbers, so every validator gets one answer
-    proven = {h for h, x in leads.items() if sum(x.values()) > 0}
+    times = {h: times_chance(x) for h, x in leads.items()}
+    proven = {h for h, x in leads.items() if sum(x.values()) > 0
+              and sum(x.values()) ** 2 >= PROOF ** 2 * sum(y * y for y in x.values())}
     every = {h: [] for h in hotkeys}
     earned, same = {h: 0.0 for h in hotkeys}, {h: set() for h in hotkeys}
     for day, pool in sorted(pools.items()):
@@ -280,6 +301,7 @@ def scoreboard(judged):
     total = sum(earned.values())
     for h, x in _average(every).items():
         board["miners"][h] = {"minutes_closer": round(x, 3), "same_as": sorted(same[h]),
+                              "times_chance": round(times[h], 2) if h in times else None,
                               "share": round(earned[h] / total, 6) if total else 0.0}
     statuses = [o["status"] for r in board["rounds"].values() for o in r["outcomes"].values()]
     board["counts"] = {s: statuses.count(s) for s in ("ended", "outlasted", "open", "void")}

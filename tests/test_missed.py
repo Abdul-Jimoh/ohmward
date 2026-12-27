@@ -1,8 +1,13 @@
-"""Rules 2: once a miner has been asked, a round it misses counts as repeating the reference."""
+"""Rules 2: once a miner has been asked, a round it misses counts as repeating the reference.
+
+The luck test is off, so that each sum shows one thing. It has its own tests in test_proof.py.
+"""
 import pytest
 from conftest import judged
 
 from ohmward import scoring
+
+pytestmark = pytest.mark.usefixtures("any_lead_counts")
 
 
 def miners(*rounds):

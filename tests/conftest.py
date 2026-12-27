@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from ohmward import scoring
 from ohmward.timeline import UTC, Recording
 
 T0 = dt.datetime(2026, 12, 24, 12, 0, tzinfo=UTC)
@@ -61,3 +62,9 @@ def judged(ends, day=1, hour=0, reference=200, rules=2, **said):
               "miners": sorted(said), "cuts": {c: {"reference": at(reference).isoformat()} for c in cuts}}
     answers = {h: {c: at(m) for c, m in zip(cuts, x) if m is not None} for h, x in said.items()}
     return round_, answers, {c: {"status": "ended", "ended": at(m).isoformat()} for c, m in zip(cuts, ends)}
+
+
+@pytest.fixture
+def any_lead_counts(monkeypatch):
+    """Turns the luck test off, for rounds too small to pass it."""
+    monkeypatch.setattr(scoring, "PROOF", 0)
