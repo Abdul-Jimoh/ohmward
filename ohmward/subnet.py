@@ -3,7 +3,10 @@
     python -m ohmward.subnet check                  what exists on testnet and what is left to do. Reads only, uses no key
     python -m ohmward.subnet make --wallet NAME     do what is left, asking before each step. Needs the wallet's password
 
-Each step first looks at the chain and is skipped if it is already done, so running "make" again after a failure is safe.
+Each step first looks at the chain and is skipped if it is already done, so "make" can be run again after a failure. Give
+the chain a minute first: a step it accepted but doesn't show yet would be offered again. The price is read again after you
+agree, and if it has gone up you are asked again. Only a rise in the seconds before the payment lands could get past that,
+and only for the subnet itself: a name's price has a limit the chain enforces.
 It works on testnet only: test TAO has no value. Nothing here can spend on the main network.
 """
 import argparse
@@ -53,7 +56,8 @@ async def next_step(client, hotkeys, stake=STAKE):
         cost = (await client.subnets.burn(netuid)).tao
         rise = (await client.query(("SubtensorModule", "BurnIncreaseMult"), [netuid]))["bits"] / 2 ** 64
         halves = int(await client.query(("SubtensorModule", "BurnHalfLife"), [netuid]))
-        return netuid, Step(f"register the {left[0]}", bt.BurnedRegister(netuid=netuid, hotkey_ss58=hotkeys[left[0]]), cost,
+        return netuid, Step(f"register the {left[0]}", bt.BurnedRegister(netuid=netuid, hotkey_ss58=hotkeys[left[0]], max_burn_tao=cost),
+                            cost,
                             wait_for_names(cost, len(left), rise, halves))
     if graph.by_hotkey(hotkeys["validator"]).alpha_stake.rao == 0:
         return netuid, Step("stake behind the validator", bt.AddStake(hotkey_ss58=hotkeys["validator"], netuid=netuid,
@@ -85,6 +89,10 @@ async def make(client, coldkey, hotkeys, agree, stake=STAKE, capped=True):
             raise SystemExit(f"stopped before paying to {step.what}: {step.too_dear}")
         if not agree(step):
             return netuid
+        _, now = await next_step(client, hotkeys, stake)  # the answer may have taken a while
+        if now is None or now.what != step.what or now.cost > step.cost:
+            continue  # ask again, at today's price
+        step = now
         chain.must(await client.execute(step.intent, coldkey, policy=bt.Policy(max_fee_tao=MOST_FOR_A_FEE) if capped else None), step.what)
         last = step.what
 

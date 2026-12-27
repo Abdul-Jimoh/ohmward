@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 pytest.importorskip("bittensor")
-from ohmward import subnet  # noqa: E402
+from ohmward import chain as chain_calls, miner, subnet, validator  # noqa: E402
 
 KEYS = {role: f"5{role}" for role in ("owner", *subnet.ROLES)}
 tao = lambda x: SimpleNamespace(tao=x, rao=int(x * 1e9))
@@ -124,3 +124,51 @@ def test_a_failed_step_stops_everything():
     chain.execute = refuse
     with pytest.raises(RuntimeError, match="make the subnet failed: no"):
         make(chain)
+
+
+def test_if_the_price_goes_up_while_you_answer_you_are_asked_again():
+    chain, asked = Chain(), []
+
+    def agree(step):
+        asked.append((step.what, step.cost))
+        if len(asked) == 1:
+            chain.subnet_costs = 1.4
+        return step.cost <= 1
+
+    assert make(chain, agree) is None
+    assert asked == [("make the subnet", 1.0), ("make the subnet", 1.4)] and chain.done == []
+
+
+def test_if_the_price_goes_past_the_limit_while_you_answer_nothing_is_paid():
+    chain = Chain()
+
+    def agree(step):
+        chain.subnet_costs = 2.0
+        return True
+
+    with pytest.raises(SystemExit):
+        make(chain, agree)
+    assert chain.done == []
+
+
+def test_a_name_never_costs_more_than_the_price_shown():
+    chain, limits = Chain(), []
+    real = chain.execute
+
+    async def look(intent, key, policy=None):
+        if intent.op == "burned_register":
+            limits.append((float(getattr(intent.max_burn_tao, "tao", intent.max_burn_tao)), chain.slot_costs))
+        return await real(intent, key, policy)
+
+    chain.execute = look
+    make(chain)
+    assert len(limits) == 4 and all(abs(most - price) < 1e-9 for most, price in limits)
+
+
+@pytest.mark.parametrize("command", [miner, validator])
+def test_the_unseen_recording_is_never_used_for_rounds(command, monkeypatch):
+    what = ["open"] if command is validator else []
+    monkeypatch.setattr("sys.argv", ["x", *what, "--network", "test", "--key", "nobody/nothing", "--netuid", "1", "--recording", "data/local/london"])
+    with pytest.raises(SystemExit, match="unseen"):
+        command.main()
+    chain_calls.refuse_unseen("data/raw")
