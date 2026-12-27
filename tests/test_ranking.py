@@ -118,6 +118,13 @@ def test_what_is_left_the_best_owner_still_gains_from_extra_names():
     assert share[1]["second"] > share[20]["second"] > 0
 
 
+def test_names_that_take_turns_give_the_answers_one_name_would():
+    one, many = (attack.miners(1, "weakest", trick, n) for trick, n in (("one name", 1), ("taking turns", 5)))
+    for i, ((_, alone, _), (round_, answers, _)) in enumerate(zip(one, many)):
+        assert [h for h in round_["miners"] if h.startswith("weakest")] == [f"weakest {i % 5}"]
+        assert answers[f"weakest {i % 5}"] == alone["weakest 0"]
+
+
 def test_what_is_left_names_that_take_turns_still_gain():
     """A known hole: a name is measured only on the rounds it was asked in."""
     one, many = (attack.average("weakest", trick, n, runs=16)[1] for trick, n in (("one name", 1), ("taking turns", 20)))

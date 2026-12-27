@@ -83,7 +83,7 @@ scripts/local.sh down
 - Local chain only. `sealed.json` records the block each fingerprint was in, but those chains ran on the author's machine (the two rounds were on two different local chains, and the first is gone), so it is not independent proof of time.
 - One validator has run. Agreement between two is tested on the scoring function, not on a network.
 - `//Name` keys are public development keys. `chain.refuse_dev_key` stops them being used off a local chain.
-- Extra names still pay, in `ohmward.attack`: the best owner goes from 74% to 91% with 20 randomly nudged names; the second from 20% to 43% and the weakest from 3% to 28% with 20 names taking turns.
+- Extra names still pay, in `ohmward.attack`: the best owner goes from 74% to 91% with 20 randomly nudged names; the second from 20% to 48% and the weakest from 3% to 30% with 20 names taking turns.
 - "Taking turns" works because `validator.open_round` lists only miners with a published address and `added` measures a name only on rounds it was asked in. Not tried on a chain. A freshly registered name each day does the same.
 - An owner with no model takes 96% of the pay from the example miner with 20 names (79% under rules 1), by splitting "always late" across them. Against simulated miners with real skill, random guesses under 20 names earn nothing.
 - Whoever does best takes about 91% of the pay in a simulated run, with one name each. If nobody beats the reference, nobody is paid; if somebody does by luck, the shares still add up to 100%.

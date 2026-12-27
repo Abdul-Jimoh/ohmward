@@ -51,7 +51,8 @@ def miners(seed, owner, trick, names):
             for o in honest:
                 answers[o][c] = reference + model(o)
             for j in range(names):
-                nudge = dt.timedelta(minutes=NUDGE * error(j, c, i // 6)) if j and trick != "3 minutes apart" else dt.timedelta(minutes=3 * j)
+                minutes = 3 * j if trick == "3 minutes apart" else 0 if trick == "taking turns" or not j else NUDGE * error(j, c, i // 6)
+                nudge = dt.timedelta(minutes=minutes)
                 answers[f"{owner} {j}"][c] = reference + (nudge if trick == "random guesses" else model(owner) + nudge)
         listed = [h for h in entered if trick != "taking turns" or h in honest or int(h.split()[1]) == i % names]
         out.append(({**round_, "miners": sorted(listed)}, {h: answers[h] for h in listed}, outcome))

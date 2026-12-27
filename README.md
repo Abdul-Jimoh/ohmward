@@ -68,19 +68,19 @@ Phone networks, cold stores and generator-hire firms face the same choice. We ha
 | Best owner, 5 names, nudged at random | 75% | 84% |
 | Best owner, 20 names, nudged at random | 92% | **91%** |
 | Second owner, 1 name | 33% | 20% |
-| Second owner, 20 names, taking turns | 90% | **43%** |
+| Second owner, 20 names, taking turns | 91% | **48%** |
 | Weakest owner, 1 name | 26% | 3% |
-| Weakest owner, 5 names, taking turns | 60% | 7% |
+| Weakest owner, 5 names, taking turns | 64% | 11% |
 | Weakest owner, 20 names, nudged at random | 86% | 14% |
-| Weakest owner, 20 names, taking turns | 87% | **28%** |
+| Weakest owner, 20 names, taking turns | 88% | **30%** |
 
 *`python3 -m ohmward.attack`, 96 runs. The new column is good to about 8 points or better.*
 
 - **Nudged at random** means one model, with each name's answers moved a little. The best owner goes from 74% to 91% this way, and the second-best falls from 23% to 7%.
-- **Taking turns** means one model, with each name reachable only in its own rounds. A name is judged only on the rounds it was asked in, which is what lets a newcomer be paid from its first round. So the names that met good rounds are paid, and the ones that met bad rounds just earn nothing. We tested this on the pay code, not on a chain.
+- **Taking turns** means one model, with each name reachable only in its own rounds. A name is judged only on the rounds it was asked in, which is what lets a newcomer be paid from its first round. So the names that met good rounds are paid, and the ones that met bad rounds just earn nothing. With 20 names the second-best owner draws level with the best. We tested this on the pay code, not on a chain.
 - **Even with one name each, the day's winner takes nearly everything.** Whoever did best in a run took 91% of its pay on average. Second place earns mostly by being the best at other times.
 
-**With weak miners, many names can win on luck alone.** This is the state we are in today. We gave an owner no model at all: each name says "late" on its own share of the cuts and repeats the reference on the rest. Against our real example miner, 20 such names took 96% of the pay on average. Under the old rule it was 79%, so here the new rule is worse. Five names took 11%, one name nothing. The names that guessed badly drop out, and the lucky ones are paid. In the table above, where the other miners have real skill, 20 names of random guesses earned nothing. So this rule isn't safe to pay real money with until some miners clearly beat the reference, or until it asks for more proof than one lucky stretch.
+**With weak miners, many names can win on luck alone.** This is the state we are in today. We gave an owner no model at all: each name says "late" on its own share of the cuts and repeats the reference on the rest. Against our real example miner, 20 such names took 96% of the pay on average. Under the old rule it was 79%, so here the new rule is worse. Five names took 11%, one name nothing. The names that guessed badly drop out, and the lucky ones are paid. Among the made-up miners above, who do have skill, 20 names of random guesses earned nothing. So this rule isn't safe to pay real money with until some miners clearly beat the reference, or until it asks for more proof than one lucky stretch.
 
 **One person can probably still make a small Northern Powergrid fault count by ringing three times.** Three calls count in place of three confirmed customers, and the feed adds up repeat calls: we saw 4 calls about a cut with 2 customers. Counting confirmed customers only would close this, but it would drop 21 of the 46 settled cuts we recorded there with 3 or more customers listed. Today's rule drops 5.
 

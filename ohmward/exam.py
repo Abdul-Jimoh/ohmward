@@ -241,7 +241,8 @@ def held_out(recording, blocks=6):
 
 
 def odds(marks, cuts, runs=200, draws=200):
-    """{result: how often it comes out}, if this many unseen cuts were drawn from the practice ones. Good to about 6 points."""
+    """{result: how often it comes out}, if this many unseen cuts were drawn from the practice ones we could
+    score, settled or not. Good to about 6 points."""
     ids, r = sorted(set().union(*marks.values())), random.Random(1)
     out = dict.fromkeys(("passed", "undecided", "failed"), 0)
     for _ in range(runs):
