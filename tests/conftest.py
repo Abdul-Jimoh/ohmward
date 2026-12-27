@@ -50,3 +50,14 @@ class Feed:
 @pytest.fixture
 def feed(tmp_path):
     return Feed(tmp_path)
+
+
+def judged(ends, day=1, hour=0, reference=200, rules=2, **said):
+    """One closed round. ends: when each cut ended, in minutes after the lock. said: each miner's answers, in order."""
+    lock = dt.datetime(2027, 1, day, hour, tzinfo=UTC)
+    at = lambda m: lock + dt.timedelta(minutes=m)
+    cuts = [f"C{i}" for i in range(len(ends))]
+    round_ = {"id": f"{day}-{hour}", "locks_at": at(0).isoformat(), "horizon_at": at(480).isoformat(), "rules": rules,
+              "miners": sorted(said), "cuts": {c: {"reference": at(reference).isoformat()} for c in cuts}}
+    answers = {h: {c: at(m) for c, m in zip(cuts, x) if m is not None} for h, x in said.items()}
+    return round_, answers, {c: {"status": "ended", "ended": at(m).isoformat()} for c, m in zip(cuts, ends)}

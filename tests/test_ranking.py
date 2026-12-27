@@ -1,21 +1,8 @@
 """Rules 2: each day, a miner is paid for what it adds to the average of those ranked above it."""
-import datetime as dt
-
 import pytest
+from conftest import judged
 
 from ohmward import attack, scoring
-from ohmward.timeline import UTC
-
-
-def judged(ends, day=1, hour=0, reference=200, rules=2, **said):
-    """One closed round. ends: when each cut ended, in minutes after the lock. said: each miner's answers, in order."""
-    lock = dt.datetime(2027, 1, day, hour, tzinfo=UTC)
-    at = lambda m: lock + dt.timedelta(minutes=m)
-    cuts = [f"C{i}" for i in range(len(ends))]
-    round_ = {"id": f"{day}-{hour}", "locks_at": at(0).isoformat(), "horizon_at": at(480).isoformat(), "rules": rules,
-              "miners": sorted(said), "cuts": {c: {"reference": at(reference).isoformat()} for c in cuts}}
-    answers = {h: {c: at(m) for c, m in zip(cuts, x) if m is not None} for h, x in said.items()}
-    return round_, answers, {c: {"status": "ended", "ended": at(m).isoformat()} for c, m in zip(cuts, ends)}
 
 
 def added(*rounds):
@@ -125,10 +112,9 @@ def test_names_that_take_turns_give_the_answers_one_name_would():
         assert answers[f"weakest {i % 5}"] == alone["weakest 0"]
 
 
-def test_what_is_left_names_that_take_turns_still_gain():
-    """A known hole: a name is measured only on the rounds it was asked in."""
-    one, many = (attack.average("weakest", trick, n, runs=16)[1] for trick, n in (("one name", 1), ("taking turns", 20)))
-    assert one["weakest"] < 0.1 < 0.2 < many["weakest"]
+def test_names_that_take_turns_win_nothing():
+    for owner in ("second", "weakest"):
+        assert attack.average(owner, "taking turns", 20, runs=8)[1][owner] < 0.02
 
 
 def test_what_is_left_no_model_wins_by_luck_against_weak_miners():

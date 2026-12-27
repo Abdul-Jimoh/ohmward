@@ -1,6 +1,6 @@
 """Who gets paid. A pure function of the rounds, the opened answers and the recording.
 
-The rule in two sentences: each day miners are ranked by how much closer they were than the published reference forecast,
+The rule: each day miners are ranked by how much closer they were than the published reference forecast,
 over every cut on the list. Each is paid for the minutes it takes off the average answer of those ranked above it (the
 first, off the reference), and miners who give the same answers share one payment.
 
@@ -10,9 +10,11 @@ cuts have ended and the long ones haven't, which would favour whoever guesses sh
 The recording is always read as it stood at closing, so it doesn't matter when a validator does the sums.
 
 Rounds carry the number of the rules they were published under, and are always scored by those. Rules 2 differ from
-1 (a round with no number) in four ways:
+1 (a round with no number) in five ways:
   * Pay is for what a miner adds to those ranked above it that day (`added`). Under rules 1 each was paid for its own
     minutes, whatever others had said, so one owner could be paid again for every slightly different name.
+  * Once a miner has been asked, a round it misses counts as repeating the reference (`stand_in`). Otherwise names could
+    take turns answering, and only those that met good rounds would be judged.
   * A cut seen off after the horizon outlasted it, even if we weren't recording at the horizon itself or never learned
     how the cut ended.
   * Customers a network only predicts are off don't make a cut count (`Cut.counts`); under rules 1 they do.
@@ -107,8 +109,23 @@ def gains(round_, answers, outcome):
     return out
 
 
-def groups(hotkeys, rounds):
-    """Sets of miners whose answers are the same but for noise. rounds: [(round, answers, outcomes)].
+def asks(judged):
+    """Every cut that counts, once for each round that asked about it, with times in minutes after the lock and capped as
+    they are scored: [(miners asked, {hotkey: answer}, reference, end, horizon)]."""
+    out = []
+    for round_, answers, outcome in judged:
+        lock, horizon = _time(round_, "locks_at"), _time(round_, "horizon_at")
+        scored = lambda t: _minutes(min(max(t, lock), horizon), lock)
+        for c, info in round_["cuts"].items():
+            if "ended" in outcome[c]:
+                said = {h: scored(answers[h][c]) for h in round_["miners"] if c in answers.get(h, {})}
+                out.append((set(round_["miners"]), said, scored(dt.datetime.fromisoformat(info["reference"])),
+                            _minutes(dt.datetime.fromisoformat(outcome[c]["ended"]), lock), _minutes(horizon, lock)))
+    return out
+
+
+def groups(hotkeys, asked):
+    """Sets of miners whose answers are the same but for noise. asked: what `asks` returns.
 
     Answers are compared the way they are scored: only on cuts that count, and capped at the lock and the horizon.
     Two kinds of agreement say little, because honest miners share them:
@@ -124,26 +141,20 @@ def groups(hotkeys, rounds):
             h = parent[h]
         return h
 
+    # a miner's answers that differ from the reference; the rest can't tell two miners apart
+    own = {h: {i: said[h] for i, (_, said, reference, *_) in enumerate(asked)
+               if h in said and round(abs(said[h] - reference), 6) > SAME} for h in hotkeys}
     for i, a in enumerate(hotkeys):
         for b in hotkeys[i + 1:]:
             apart, capped = [], 0
-            for round_, answers, outcome in rounds:
-                lock, horizon = _time(round_, "locks_at"), _time(round_, "horizon_at")
-                scored = lambda t: min(max(t, lock), horizon)
-                mine, theirs = answers.get(a, {}), answers.get(b, {})
-                for c in mine.keys() | theirs.keys():
-                    if "ended" not in outcome[c]:
-                        continue
-                    reference = scored(dt.datetime.fromisoformat(round_["cuts"][c]["reference"]))
-                    given = [scored(m[c]) for m in (mine, theirs) if c in m]
-                    if all(abs(_minutes(x, reference)) <= SAME for x in given):
-                        continue
-                    if len(given) == 1:
-                        apart.append(float("inf"))
-                    elif given[0] == given[1] and given[0] in (lock, horizon):
-                        capped += 1
-                    else:
-                        apart.append(abs(_minutes(*given)))
+            for n in own[a].keys() | own[b].keys():
+                _, said, _, _, horizon = asked[n]
+                if a not in said or b not in said:
+                    apart.append(float("inf"))
+                elif said[a] == said[b] and said[a] in (0, horizon):
+                    capped += 1
+                else:
+                    apart.append(round(abs(said[a] - said[b]), 6))
             if median(apart) <= SAME if apart else capped:
                 parent[root(b)] = root(a)
     out = {}
@@ -156,43 +167,50 @@ def _average(by_miner):
     return {h: sum(v) / len(v) if v else 0.0 for h, v in by_miner.items()}
 
 
-def alone(mean, teams, asks):
+def alone(mean, teams, cuts):
     """Rules 1: each group earns what its best member would have earned alone."""
     out = {}
     for group in teams:
         useful = [h for h in group if mean[h] > 0]
         for h in group:
-            out[h] = asks * max(mean[x] for x in useful) / len(useful) if h in useful else 0.0
+            out[h] = cuts * max(mean[x] for x in useful) / len(useful) if h in useful else 0.0
     return out
 
 
-def added(mean, overall, teams, judged):
+def stand_in(pool, first):
+    """Rules 2: one day's rounds, with the reference standing in for a miner in every round it missed.
+
+    Missed means it wasn't listed, or was asked and gave no valid answer at all; `first` says when each miner was first
+    asked, and rounds before that aren't held against it. A miner that answers a round but leaves some cuts blank still
+    pays MISSING for those. A day a miner wasn't asked at all needs no stand-in: it earns nothing that day either way.
+    """
+    today = {h for r, *_ in pool for h in r["miners"]}
+    out = []
+    for round_, answers, outcome in pool:
+        missed = {h for h in today if first[h] <= _time(round_, "locks_at") and not answers.get(h)}
+        reference = {c: dt.datetime.fromisoformat(x["reference"]) for c, x in round_["cuts"].items()}
+        out.append(({**round_, "miners": sorted(missed.union(round_["miners"]))},
+                    {**answers, **dict.fromkeys(missed, reference)}, outcome))
+    return out
+
+
+def added(mean, proven, teams, asked):
     """Rules 2: {hotkey: minutes it took off the average answer of those ranked above it, over one day}.
 
-    Ranked by the day's average, best first. A miner is ranked only if it beat the reference that day and over all the
-    rounds being scored: a bad day costs nothing here, so a guess that is only sometimes lucky, such as "always late",
-    would otherwise be paid for its lucky days. One that makes the average worse earns nothing and is left out of the
-    average the next one is measured against. A group is ranked once, by its best member, and its useful members split
-    what it earns. A blank costs MISSING, as in `gains`. A miner is measured only on rounds it was asked in, so one that
-    joined late can still come first.
+    Ranked by the day's average, best first. A miner is ranked only if it beat the reference that day and is in `proven`:
+    it beat the reference over all the rounds being scored too. One that makes the average worse earns nothing and is
+    left out of the average the next one is measured against. A group is ranked once, by its best member, and its useful
+    members split what it earns. A blank costs MISSING, as in `gains`. Rounds from before a miner was first asked don't
+    count for or against it, so one that joined late can still come first.
     """
     out = {h: 0.0 for group in teams for h in group}
-    asks = []
-    for round_, answers, outcome in judged:
-        lock, horizon = _time(round_, "locks_at"), _time(round_, "horizon_at")
-        scored = lambda t: _minutes(min(max(t, lock), horizon), lock)
-        for c, info in round_["cuts"].items():
-            if "ended" in outcome[c]:
-                said = {h: scored(answers[h][c]) for h in round_["miners"] if c in answers.get(h, {})}
-                asks.append((set(round_["miners"]), said, scored(dt.datetime.fromisoformat(info["reference"])),
-                             _minutes(dt.datetime.fromisoformat(outcome[c]["ended"]), lock)))
-    above = [[] for _ in asks]  # for each ask, the answers of those ranked so far
+    above = [[] for _ in asked]  # for each ask, the answers of those ranked so far
     order = lambda h: (-mean[h], h)
-    ranked = [sorted((h for h in group if mean[h] > 0 and overall[h] > 0), key=order) for group in teams]
+    ranked = [sorted((h for h in group if mean[h] > 0 and h in proven), key=order) for group in teams]
     for useful in sorted((g for g in ranked if g), key=lambda g: order(g[0])):
         total, joins = 0.0, []
-        for i, (asked, said, reference, end) in enumerate(asks):
-            member = next((h for h in useful if h in asked), None)
+        for i, (listed, said, reference, end, _) in enumerate(asked):
+            member = next((h for h in useful if h in listed), None)
             if member is None:
                 continue
             if member not in said:
@@ -219,32 +237,43 @@ def pay(rounds, read):
 
 
 def scoreboard(judged):
-    """judged: [(round, answers, outcomes)]. Rounds under rules 2 are paid day by day (UTC, by when answers locked)."""
+    """judged: [(round, answers, outcomes)]. Rounds under rules 2 are paid day by day (UTC, by when answers locked)."""""
     hotkeys = sorted({h for r, *_ in judged for h in r["miners"]})
     board = {"rounds": {}, "days": {}, "miners": {}}
-    every, pools = {h: [] for h in hotkeys}, {}
-    for round_, answers, o in judged:
+    pools, first = {}, {}
+    for round_, answers, o in sorted(judged, key=lambda x: (_time(x[0], "locks_at"), x[0]["id"])):
         closed = all(x["status"] != "open" for x in o.values())
-        g = gains(round_, answers, o)
-        board["rounds"][round_["id"]] = {"closed": closed, "outcomes": o, "gains": g}
+        new = round_.get("rules", 1) >= 2
+        board["rounds"][round_["id"]] = {"closed": closed, "outcomes": o,
+                                         "gains": None if closed and new else gains(round_, answers, o)}
         if closed:
-            day = _time(round_, "locks_at").astimezone(dt.timezone.utc).date().isoformat() if round_.get("rules", 1) >= 2 else "rules 1"
-            pools.setdefault(day, []).append((round_, answers, o, g))
-            for h, by_cut in g.items():
-                every[h] += by_cut.values()
-    overall = _average({h: [x for day, pool in pools.items() if day != "rules 1" for *_, g in pool for x in g.get(h, {}).values()]
-                        for h in hotkeys})
+            lock = _time(round_, "locks_at")
+            pools.setdefault(lock.astimezone(dt.timezone.utc).date().isoformat() if new else "rules 1", []).append((round_, answers, o))
+            for h in round_["miners"] if new else ():
+                first.setdefault(h, lock)
+    leads = {h: {} for h in first}
+    for day in pools:
+        if day != "rules 1":
+            pools[day] = stand_in(pools[day], first)
+            for round_, answers, o in pools[day]:
+                g = board["rounds"][round_["id"]]["gains"] = gains(round_, answers, o)
+                for h, by_cut in g.items():
+                    for c, x in by_cut.items():
+                        leads[h][c] = leads[h].get(c, 0) + round(1000 * x)  # whole numbers, so every validator gets one answer
+    proven = {h for h, x in leads.items() if sum(x.values()) > 0}
+    every = {h: [] for h in hotkeys}
     earned, same = {h: 0.0 for h in hotkeys}, {h: set() for h in hotkeys}
     for day, pool in sorted(pools.items()):
-        listed = sorted({h for r, *_ in pool for h in r["miners"]})
-        mean = _average({h: [x for *_, g in pool for x in g.get(h, {}).values()] for h in listed})
-        paying = [x[:3] for x in pool]
-        teams = groups(listed, paying)
-        asks = sum("ended" in x for *_, o in paying for x in o.values())
-        got = alone(mean, teams, asks) if day == "rules 1" else added(mean, overall, teams, paying)
+        by_round = [board["rounds"][r["id"]]["gains"] for r, *_ in pool]
+        listed = sorted({h for g in by_round for h in g})
+        today = {h: [x for g in by_round for x in g.get(h, {}).values()] for h in listed}
+        mean, asked = _average(today), asks(pool)
+        teams = groups(listed, asked)
+        got = alone(mean, teams, len(asked)) if day == "rules 1" else added(mean, proven, teams, asked)
         board["days"][day] = {h: round(x, 3) for h, x in got.items()}
         for h, x in got.items():
             earned[h] += x
+            every[h] += today[h]
         for group in teams:
             for h in group:
                 same[h] |= set(group) - {h}
