@@ -80,6 +80,26 @@ def test_a_cut_that_reopens_long_after_the_question_closed_doesnt_change_the_ans
     assert {beyond[3] for _, moment, _, beyond in exam.asks(feed.read()) if moment < at(170)} == {False}
 
 
+def test_a_cut_that_was_back_for_an_hour_ended_even_if_it_goes_off_again_before_the_question_closes(feed):
+    feed.see(0, ukpn("C"))
+    feed.see(100, ukpn("C", "Restored", restored=100))
+    feed.see(165, ukpn("C"))
+    feed.passes(0, 900)
+    first, second = ([x for x in exam.asks(feed.read()) if (x[1] < at(100)) == early] for early in (True, False))
+    assert {(end, beyond[3], beyond[6]) for _, _, end, beyond in first} == {(at(100), False, False)}
+    assert second[0][1] == at(180) and second[0][3] == {3: None, 6: True}  # asked about again once it was off again
+    assert exam.counts(feed.read(), at(-1))["settled"] == 1
+
+
+def test_an_end_we_cant_time_still_counts_as_short_if_it_stood_for_an_hour(feed):
+    feed.see(0, ukpn("C"))
+    feed.passes(0, 60)
+    feed.see(100, ukpn("C", "Restored", restored=80))
+    feed.see(170, ukpn("C"))
+    feed.passes(100, 900)
+    assert {(end, beyond[3]) for _, moment, end, beyond in exam.asks(feed.read()) if moment < at(80)} == {(None, False)}
+
+
 def test_a_cut_first_listed_after_three_hours_isnt_a_three_hour_case(feed):
     feed.see(200, ukpn("LISTED-LATE"))
     feed.passes(0, 700)

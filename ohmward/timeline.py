@@ -9,6 +9,8 @@ The rules for "ended", per network:
 and for all of them:
 
   * An end only settles after the network has said "restored" for QUIET without reopening the cut.
+  * Once settled it stands: if the cut goes off again later, that is a new outage. This holds for rounds under rules 2
+    and for the exam. Rounds under rules 1, and `measure`, take the last end, so a later reopening erases an earlier one.
   * A row that leaves while the cut is open is "can't tell", never an end.
   * If our recorder was off for more than MAX_GAP around the moment a cut turned to restored, it is "can't tell".
 
@@ -84,6 +86,8 @@ class Outcome:
     status: str  # settled | open | void
     ended: dt.datetime | None = None
     why: str = ""
+    back: dt.datetime | None = None  # when we first saw the "restored" this is about
+    stood: bool = False              # it was still "restored" an hour later, and we were watching
 
 
 def _ukpn(r):
@@ -202,45 +206,63 @@ class Recording:
     def last_pass(self):
         return max((p[-1] for p in self.passes.values() if p), default=None)
 
-    def outcome(self, cut_id):
-        """What the record says happened, as of the last pass."""
+    def outcome(self, cut_id, asked=None):
+        """What the record says happened, as of the last pass.
+
+        With `asked`, the first end after that moment that stood for QUIET, whatever the cut did later. Without it, the
+        last end, and only if the cut never went off again.
+        """
         cut = self.cuts[cut_id]
         if cut.network == "nged":
             return Outcome("void", why="National Grid never publishes when a cut ended")
-        # The end that counts is the start of the final unbroken run of "restored".
-        run = None
-        for i, v in enumerate(cut.versions):
-            if v.state == RESTORED:
-                run = i if run is None else run
-            elif v.state == OPEN:
-                run = None
-            elif run is None:  # gone while open
-                later = cut.versions[i + 1:]
-                if not later:
-                    return Outcome("void", why="left the feed while still open")
-        if run is None:
-            return Outcome("open")
-        first = cut.versions[run]
+        runs = restorations(cut.versions, asked)
+        if asked is None:
+            runs = [r for r in runs if r[1] is None]
+        if not runs:
+            return Outcome("void", why="left the feed while still open") if cut.versions[-1].state == GONE else Outcome("open")
+        run = runs[0][0]
+        first = run[0]
+        hour = first.seen + QUIET
+        watched = [p for p in self.passes[cut.network] if p >= first.seen]
+        gap = any(b - a > MAX_GAP for a, b in zip(watched, watched[1:]) if a < hour)
+        left = any(v.state == GONE and v.seen < hour for v in run)
+        waiting = not watched or watched[-1] < hour
+        found = lambda status, why="", ended=None: Outcome(status, ended, why, first.seen, not (gap or left or waiting))
         if first.ended is None:
-            return Outcome("void", why="marked restored without a time")
+            return found("void", "marked restored without a time")
         before = [p for p in self.passes[cut.network] if p < first.seen - dt.timedelta(seconds=60)]
         if not before or first.seen - before[-1] > MAX_GAP:
-            return Outcome("void", why="we weren't recording when it was restored")
-        watched = [p for p in self.passes[cut.network] if p >= first.seen]
-        if any(b - a > MAX_GAP for a, b in zip(watched, watched[1:]) if a < first.seen + QUIET):
-            return Outcome("void", why="we stopped recording before the end was settled")
-        left = next((v.seen for v in cut.versions[run:] if v.state == GONE), None)
-        if left and left < first.seen + QUIET:
-            return Outcome("void", why="left the feed before the end was settled")
-        if not watched or watched[-1] < first.seen + QUIET:
-            return Outcome("open", why="restored, waiting to see if it reopens")
-        return Outcome("settled", ended=first.ended)
+            return found("void", "we weren't recording when it was restored")
+        if gap:
+            return found("void", "we stopped recording before the end was settled")
+        if left:
+            return found("void", "left the feed before the end was settled")
+        if waiting:
+            return found("open", "restored, waiting to see if it reopens")
+        return found("settled", ended=first.ended)
 
     def biggest(self, cut_id):
         return max(v.customers for v in self.cuts[cut_id].versions)
 
     def open_at(self, moment):
         return [c for c in self.cuts.values() if (v := c.at(moment)) and v.state == OPEN]
+
+
+def restorations(versions, asked=None):
+    """[(an unbroken run of "restored", when the cut was next seen off or None)], from the outage on at `asked` onwards.
+    Runs that were over within QUIET are left out: the power wasn't really back."""
+    if asked:
+        off = [i for i, v in enumerate(versions) if v.state == OPEN and v.seen <= asked]
+        versions = versions[off[-1] if off else 0:]
+    out, run = [], []
+    for v in versions:
+        if v.state == OPEN:
+            if run and v.seen - run[0].seen >= QUIET:
+                out.append((run, v.seen))
+            run = []
+        elif run or v.state == RESTORED:
+            run.append(v)
+    return out + [(run, None)] if run else out
 
 
 def _facts(v):

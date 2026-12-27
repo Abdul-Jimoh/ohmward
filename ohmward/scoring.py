@@ -9,9 +9,12 @@ cuts have ended and the long ones haven't, which would favour whoever guesses sh
 The recording is always read as it stood at closing, so it doesn't matter when a validator does the sums.
 
 Rounds carry the number of the rules they were published under, and are always scored by those. Rules 2 differ from
-1 (a round with no number) in two ways. A cut seen off after the horizon outlasted it, even if we weren't recording at
-the horizon itself or never learned how the cut ended. And customers a network only predicts are off don't make a cut
-count (`Cut.counts`); under rules 1 they do.
+1 (a round with no number) in three ways:
+  * A cut seen off after the horizon outlasted it, even if we weren't recording at the horizon itself or never learned
+    how the cut ended.
+  * Customers a network only predicts are off don't make a cut count (`Cut.counts`); under rules 1 they do.
+  * An end stands once the power has been back for an hour. Under rules 1 a cut that went off again later, before the
+    round closed, counted as never having come back.
 """
 import datetime as dt
 from statistics import median
@@ -55,10 +58,11 @@ def outcomes(round_, recording):
         if cut_id not in recording.cuts:
             out[cut_id] = void("not in this recording")
             continue
-        cut, o = recording.cuts[cut_id], recording.outcome(cut_id)
+        cut, o = recording.cuts[cut_id], recording.outcome(cut_id, asked=lock if new else None)
         big = cut.counts() if new else recording.biggest(cut_id) >= MIN_CUSTOMERS
         outlasted = {"status": "outlasted", "why": "still off at the horizon", "ended": horizon.isoformat()}
-        if (new and closed and o.status in ("void", "open") and cut.network != "nged" and big
+        maybe_back = o.back and o.back <= horizon  # back for an hour or so, as far as we can tell, then off again
+        if (new and closed and o.status in ("void", "open") and cut.network != "nged" and big and not maybe_back
                 and _seen_off_after(horizon, cut, recording)):
             out[cut_id] = outlasted
         elif o.status == "void":

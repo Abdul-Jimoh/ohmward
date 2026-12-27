@@ -2,7 +2,7 @@
 import datetime as dt
 from statistics import median
 
-from .timeline import MAX_GAP, OPEN, RESTORED, UTC
+from .timeline import MAX_GAP, OPEN, UTC, restorations
 
 SOONEST = dt.timedelta(minutes=15)  # a cut that is still open can't have ended yet
 NO_ESTIMATE = dt.timedelta(minutes=120)
@@ -13,23 +13,8 @@ def minute(t):
     return t.astimezone(UTC).replace(second=0, microsecond=0)
 
 
-def finished(recording):
-    """(cut, published end, last estimate) for every cut the networks say has ended, recorded live or not."""
-    out = []
-    for cut in recording.cuts.values():
-        last = cut.versions[-1]
-        if last.state != RESTORED:
-            last = cut.versions[-2] if last.state != OPEN and len(cut.versions) > 1 else last
-        if last.state == RESTORED:
-            run = next(v for i, v in enumerate(cut.versions)
-                       if all(w.state != OPEN for w in cut.versions[i:]) and v.state == RESTORED)
-            if run.ended and run.ended > cut.started:
-                out.append((cut, run.ended, run.estimate))
-    return out
-
-
 def usual_shift(done):
-    """How far the real end usually falls from the network's last estimate. Negative means earlier."""
+    """How far the real end usually falls from the estimate on show at the end. Negative means earlier."""
     misses = [end - estimate for _, end, estimate in done if estimate]
     return median(misses) if misses else dt.timedelta(0)
 
@@ -42,33 +27,40 @@ def usual_length(done):
 def lives(recording, moment):
     """(cut, last moment it was known to be off, whether that is its end) for every cut that can have an end.
 
+    A cut's end is the pay rule's: the first time the power came back and stayed back for an hour (or is back now).
+
     Cuts still running have to be in here. Learning only from cuts that have ended is learning from the short ones,
     which is what made the first reference shift every estimate too early.
 
     Northern Powergrid's end time is only right if we were watching: the field moves on every pass. If a cut ended in a
     gap, all we know is that it lasted until we last saw it off.
     """
-    ends = {cut.id: end for cut, end, _ in finished(recording) if cut.network != "npg" or _watched(recording, cut)}
     out = []
     for cut in recording.cuts.values():
         if cut.network == "nged":
             continue
-        if cut.id in ends:
-            out.append((cut, ends[cut.id], True))
-        elif cut.versions[-1].state == OPEN:
+        back = restorations(cut.versions)
+        if back:
+            first = back[0][0][0]
+            before = [v for v in cut.versions if v.seen < first.seen]
+        else:
+            first, before = None, cut.versions
+        off = [i for i, v in enumerate(before) if v.state == OPEN]
+        left = cut.versions[off[-1] + 1 if off else 0].seen if back or before[-1].state != OPEN else None
+        if first and first.ended and first.ended > cut.started and (cut.network != "npg" or _watched(recording, cut, left)):
+            out.append((cut, first.ended, True))
+        elif left is None:
             out.append((cut, moment, False))
-        elif any(v.state == OPEN for v in cut.versions):
-            left = next(v.seen for i, v in enumerate(cut.versions) if all(w.state != OPEN for w in cut.versions[i:]))
-            before = [p for p in recording.passes[cut.network] if p < left - dt.timedelta(seconds=60)]
-            out.append((cut, max(before[-1:] + [v.seen for v in cut.versions if v.state == OPEN]), False))
+        elif off:
+            looks = [p for p in recording.passes[cut.network] if p < left - dt.timedelta(seconds=60)]
+            out.append((cut, max(looks[-1:] + [before[i].seen for i in off]), False))
     return out
 
 
-def _watched(recording, cut):
-    """Were we recording in the minutes before the cut's final "restored" first showed?"""
-    first = next(v.seen for i, v in enumerate(cut.versions) if all(w.state != OPEN for w in cut.versions[i:]))
-    before = [p for p in recording.passes[cut.network] if p < first - dt.timedelta(seconds=60)]
-    return bool(before) and first - before[-1] <= MAX_GAP
+def _watched(recording, cut, left):
+    """Were we recording in the minutes before the cut stopped showing as off?"""
+    looks = [p for p in recording.passes[cut.network] if p < left - dt.timedelta(seconds=60)]
+    return bool(looks) and left - looks[-1] <= MAX_GAP
 
 
 def typical(values):
@@ -97,7 +89,8 @@ def guess(past, cut, moment):
     """The reference for one cut, given what `lives` says about past ones.
 
     With a company estimate still to come: that estimate, moved by how far the end usually fell from the estimate
-    past cuts were showing at this age. With none, or one that has already passed: how much longer they usually ran.
+    past cuts were showing at this age. With one that has already passed: how much longer past cuts ran whose estimate
+    had passed too, if there are enough. With none: how much longer they all ran.
     """
     estimate, age = cut.at(moment).estimate, moment - cut.started
 
@@ -109,7 +102,15 @@ def guess(past, cut, moment):
     if estimate and estimate > moment:
         end = estimate + (at_this_age(past, cut, age, miss) or dt.timedelta(0))
     else:
-        left = at_this_age(past, cut, age, lambda c, last: last - c.started - age)
+        def more(c, last):
+            return last - c.started - age
+
+        def more_if_passed(c, last):
+            shown = c.at(c.started + age) or c.versions[0]
+            if shown.estimate and shown.estimate <= max(c.started + age, shown.seen):
+                return more(c, last)
+
+        left = (at_this_age(past, cut, age, more_if_passed) if estimate else None) or at_this_age(past, cut, age, more)
         end = moment + (max(age, NO_ESTIMATE) if left is None else left)
     return minute(max(end, moment + SOONEST))
 

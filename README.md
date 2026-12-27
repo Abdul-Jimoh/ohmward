@@ -52,13 +52,13 @@ Phone networks, cold stores and generator-hire firms face the same choice. We ha
 | Answer only the easy cuts | Each blank costs 60 minutes, so it is worse than repeating the reference |
 | Copy another miner | Their answer is sealed until the round has locked, and a sealed answer names its miner and round |
 | Run the same model under many names | Answers that typically score within 2 minutes of each other share one payment. **Not solved:** moving each name's answers by 3 minutes gets round it |
-| Always say "soon" or "late" | A round pays only once it closes, so long cuts can't be left out. In our eight-hour rounds both lose to the reference on the 40-hour recording. In four-hour rounds opened every half hour, "late" takes the largest share of the pay (37%), which is one reason we use eight |
+| Always say "soon" or "late" | A round pays only once it closes, so long cuts can't be left out. On the 40-hour recording both lose to the reference, by far in our eight-hour rounds. In four-hour rounds "late" loses by only 7 minutes there and earns the most on the first 15 hours alone, which is one reason we use eight |
 | Phone in a fake fault | Cuts with fewer than 3 customers don't count. Northern Powergrid also lists customers it only predicts are off, dozens from a single call, so there a cut needs 3 confirmed customers or 3 calls too. **Not solved:** repeat calls add up (we saw 4 calls about a cut with 2 customers), so one person could ring three times. UK Power Networks doesn't say whether its counts are confirmed |
 | Edit an answer after the lock | It no longer matches its fingerprint on chain |
 
 ### When is a cut over?
 
-UK Power Networks publishes a restoration time. Northern Powergrid changes a status. In both cases we wait one hour in case the cut reopens. National Grid never says a cut has ended, so its cuts are recorded but never asked about. If a cut leaves the feed while still off, or it ended while our recorder was down, the answer is "can't tell" and it counts for nobody. A cut that was off both before and after a gap was still off. The full rules are at the top of [timeline.py](ohmward/timeline.py).
+UK Power Networks publishes a restoration time. Northern Powergrid changes a status. In both cases we wait one hour in case the cut reopens. Once the power has been back for a full hour, that end stands: if it goes off again later, that is a new outage. National Grid never says a cut has ended, so its cuts are recorded but never asked about. If a cut leaves the feed while still off, or it ended while our recorder was down, the answer is "can't tell" and it counts for nobody. A cut that was off both before and after a gap was still off. The full rules are at the top of [timeline.py](ohmward/timeline.py).
 
 ## Results so far
 
@@ -83,20 +83,23 @@ The example miner lost the first round and won the second. The copy had to split
 
 ### The first reference was too weak, so we replaced it
 
-Repeating the power company's public estimate used to earn pay. The reason: we learned the "usual error" from cuts that had ended, then used it on cuts still running, and those tend to run longer. The new reference compares a cut only with past cuts that had lasted as long, and counts the ones still running.
+Repeating the power company's public estimate used to earn pay. The reason: we learned the "usual error" from cuts that had ended, then used it on cuts still running, and those tend to run longer. The new reference compares a cut only with past cuts that had lasted as long, and counts the ones still running. If the company's estimate has already passed, it looks at past cuts whose estimate had passed too.
 
-The pay rule replayed over the 40-hour recording, 25 overlapping rounds, 67 different cuts that count:
+The pay rule replayed over the 40-hour recording, 25 overlapping rounds, 68 different cuts that count:
 
 | Miner | Minutes closer than the reference | Share of pay |
 |---|---|---|
 | The reference | 0.0 | 0% |
-| Example miner | -0.4 | 0% |
-| The company's estimate, unchanged | -9.6 | 0% |
-| Only the easy cuts | -35.8 | 0% |
-| Always "late" | -46.2 | 0% |
-| Always "soon" | -129.8 | 0% |
+| Example miner | 2.8 | 50% |
+| A copy of the example miner | 2.9 | 50% |
+| The company's estimate, unchanged | -3.5 | 0% |
+| Only the easy cuts | -36.6 | 0% |
+| Always "late" | -86.7 | 0% |
+| Always "soon" | -112.9 | 0% |
 
-Repeating the company's estimate now loses, in eight-hour and four-hour rounds alike. We chose the reference on this same recording, so new cuts could still go the other way: redrawing the cuts at random, the company's estimate came out ahead about one time in five with hourly rounds, as in this table, and one in three with a round every half hour. With four-hour rounds it was about one in ten.
+Repeating the company's estimate now loses here and in four-hour rounds. With an eight-hour round every half hour it is still 0.9 minutes ahead, so there it would earn a little. We chose the reference on this same recording, and the lead is thin: redrawing the cuts at random, the company's estimate came out ahead about one time in three in the rounds of this table, more than half the time with a round every half hour, and one time in five to seven in four-hour rounds.
+
+Both the reference and the pay rule changed on 27 December, when we decided that an end stands once the power has been back for an hour. That moved 39 of the answers above, in 10 cuts, so the forecasts had to learn the same meaning of "ended".
 
 ### Can a model beat it?
 
@@ -104,11 +107,11 @@ This is the question that decides the project, and **we don't know yet**. Our ex
 
 | | Company's estimate | Reference | Our model |
 |---|---|---|---|
-| When it ends, minutes off | 156.9 | 137.3 | 136.6 |
-| Lasts beyond 3 hours, squared error of the chance | 0.227 | 0.227 | 0.223 |
-| Lasts beyond 6 hours, squared error of the chance | 0.180 | 0.188 | 0.176 |
+| When it ends, minutes off | 138.7 | 132.8 | 133.5 |
+| Lasts beyond 3 hours, squared error of the chance | 0.236 | 0.232 | 0.229 |
+| Lasts beyond 6 hours, squared error of the chance | 0.174 | 0.185 | 0.171 |
 
-*Lower is better.* The model beats the company's estimate, but it is level with the reference on the end time and only slightly ahead on long cuts. We also picked the model on this recording, which flatters it.
+*Lower is better.* The model beats the company's estimate, but on the end time it is no better than the reference, and it is only slightly ahead on long cuts. We also picked the model on this recording, which flatters it.
 
 We also tried the weather: forecast wind, gusts and rain near each cut, using only forecasts already issued when we asked. It didn't help, and wind made the end time worse. The 40 hours were calm, with no lightning near any cut, so this says nothing about storms. The weather data isn't in this repo; it was the German weather service's ICON-D2 forecast, from [Open-Meteo.com](https://open-meteo.com/).
 
@@ -151,7 +154,7 @@ Tests: `.venv/bin/python -m pytest -q` after `up` has made the environment. The 
 - No model that clearly beats the reference, and the evidence is thin: 40 hours over a quiet holiday. The test on unseen cuts comes next.
 - Miners are asked when a cut will end. The question about lasting beyond 3 and 6 hours is only in the test so far, not in the rounds.
 - One owner can still be paid several times, by nudging one model's answers a few minutes per name or by guessing many different ways. In our review, four names 3 minutes apart were each paid in full. This is the biggest hole in the pay rule.
-- An hour's wait misses some reopened cuts. Of the 237 we saw restored in the 40 hours, eleven reopened after more than an hour, some of them more than once. The longest we watched all the way took 249 minutes.
+- Some cuts go off again after more than an hour: eleven of the 237 we saw restored in the 40 hours, some more than once. We count the first end and treat the rest as a new outage. To the shop it may feel like one long cut.
 
 ## Data, credits and reuse
 

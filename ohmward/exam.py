@@ -21,8 +21,12 @@ WHAT COUNTS AS A PASS, written before the unseen recording was opened:
 
 WHEN IT IS OPENED: once there are 400 settled cuts, 25 cuts that lasted over 3 hours and 15 over 6. It was 100 settled
 until 26 December, when only the number of unseen cuts was known (10): in a simulation from the practice cuts, 100 would
-miss a real gain of the size seen there about three times in four, and 400 about one time in five. 5 January is the last
+miss a real gain of the size seen there about three times in four, and 400 about one time in five (one in four after the
+change of 27 December below). 5 January is the last
 day recorded for it. If there are still too few cuts then, the result is undecided.
+
+An end stands once the power has been back for an hour, as in the pay rule. This was decided on 27 December, before the
+exam was opened. The forecasts were then taught the same meaning of "ended" and frozen again.
 
 THE MODEL IS FROZEN: FROZEN is a fingerprint of model.py, forecast.py and the practice recording, byte for byte, and of
 every forecast and answer on the practice cuts. If one changes, it no longer matches and the exam won't open. It doesn't
@@ -37,7 +41,7 @@ import pathlib
 import random
 
 from . import forecast, model, scoring
-from .timeline import MAX_GAP, OPEN, RESTORED, UTC, Recording
+from .timeline import MAX_GAP, OPEN, UTC, Recording
 
 UNSEEN_FROM = dt.datetime(2026, 12, 26, 13, 26, tzinfo=UTC)
 ASK_EVERY = dt.timedelta(minutes=30)
@@ -46,7 +50,7 @@ NEEDED = {"settled": 400, "over 3 hours": 25, "over 6 hours": 15}
 DRAWS = 4000
 SURE = 0.90
 LAST_MOMENT = dt.datetime(2027, 1, 6, tzinfo=UTC)  # the end of 5 January; nothing recorded later is read
-FROZEN = "2ad9974c97b3dd5c"  # 26 December 2026
+FROZEN = "c03e4694198fe07b"  # 27 December 2026
 RIVALS = {"end": ("company", "shifted", "reference"), "beyond": ("company", "reference")}
 
 
@@ -79,10 +83,11 @@ def settle(recording, cut, ask, limit):
                           "rules": scoring.RULES, "cuts": [cut.id]}, then)[cut.id]
     if "ended" in o:
         return o["status"] == "outlasted", dt.datetime.fromisoformat(o["ended"])
-    versions = then.cuts[cut.id].versions
-    run = next((v for i, v in enumerate(versions) if v.state == RESTORED and all(w.state != OPEN for w in versions[i:])), None)
-    back = run and (run.seen <= limit or (run.ended and run.ended <= limit))
-    return (False if back else None), None
+    versions, end = then.cuts[cut.id].versions, then.outcome(cut.id, asked=ask)
+    if not end.back or not (end.stood or all(v.state != OPEN for v in versions if v.seen > end.back)):
+        return None, None  # never back, or off again and we can't say whether it had been back for an hour
+    said = next(v.ended for v in versions if v.seen == end.back)
+    return (False if end.back <= limit or (said and said <= limit) else None), None
 
 
 def asks(recording, since=None):
@@ -91,11 +96,10 @@ def asks(recording, since=None):
     for cut in recording.cuts.values():
         if cut.network == "nged" or not cut.counts() or (since and cut.started < since):
             continue
-        o = recording.outcome(cut.id)
         moment = dt.datetime.fromtimestamp(-(-cut.versions[0].seen.timestamp() // 1800) * 1800, UTC)
         while moment <= cut.versions[-1].seen or (cut.versions[-1].state == OPEN and moment <= recording.last_pass):
-            v = cut.at(moment)
-            if v.state == OPEN and not (o.status == "settled" and o.ended <= moment):
+            o = recording.outcome(cut.id, asked=moment)
+            if cut.at(moment).state == OPEN and not (o.status == "settled" and o.ended <= moment):
                 _, end = settle(recording, cut, moment, moment + scoring.HORIZON)
                 beyond = {}
                 for h in LIMITS:
@@ -111,7 +115,7 @@ class Known:
 
     def __init__(self, past):
         self.past, self.model = past, model.Model(past)
-        done = [(c, last, c.versions[-1].estimate) for c, last, ended in past if ended]
+        done = [(c, last, (c.at(last) or c.versions[0]).estimate) for c, last, ended in past if ended]
         self.shift, self.length = forecast.usual_shift(done), forecast.usual_length(done)
 
     def ends(self, cut, moment):
@@ -213,7 +217,7 @@ def counts(recording, since):
     for cut in recording.cuts.values():
         if cut.network == "nged" or cut.started < since or not cut.counts():
             continue
-        out["settled"] += recording.outcome(cut.id).status == "settled"
+        out["settled"] += recording.outcome(cut.id, asked=cut.versions[0].seen).status == "settled"
     asked = asks(recording, since)
     for h in LIMITS:
         out[f"over {h} hours"] = len({cut.id for cut, _, _, beyond in asked if beyond[h]})

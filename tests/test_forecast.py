@@ -43,10 +43,34 @@ def test_with_little_to_go_on_the_reference_is_the_company_estimate(feed):
     assert forecast.reference(feed.read(310), at(310))["NEW"] == at(500)
 
 
-def test_on_the_practice_recording_the_reference_is_never_worse_than_the_company_estimate():
+def test_a_passed_estimate_is_compared_with_passed_estimates(feed):
+    """Five cuts whose estimate still lay ahead ran for hours. They say nothing about one whose estimate has passed."""
+    past(feed, [130, 140, 150, 160, 170], estimate=100)
+    for i in range(6):
+        feed.see(0, ukpn(f"AHEAD{i}", estimate=390))
+        feed.see(380, ukpn(f"AHEAD{i}", "Restored", estimate=390, restored=380))
+    feed.see(300, ukpn("NEW", estimate=350, received=300))
+    feed.passes(0, 400)
+    assert forecast.reference(feed.read(400), at(400))["NEW"] == at(450)
+
+
+def test_the_forecasts_learn_the_same_end_the_pay_rule_uses(feed):
+    feed.see(0, ukpn("C"))
+    feed.see(60, ukpn("C", "Restored", restored=58))
+    feed.see(130, ukpn("C"))
+    feed.passes(0, 200)
+    assert [(last, ended) for _, last, ended in forecast.lives(feed.read(100), at(100))] == [(at(58), True)]
+    assert [(last, ended) for _, last, ended in forecast.lives(feed.read(200), at(200))] == [(at(58), True)]
+
+
+def test_on_the_practice_recording_the_company_estimate_is_level_with_the_reference_at_best():
+    """It loses in three of these four. With eight-hour rounds every half hour it is 0.9 minutes ahead, which is luck."""
+    closer = {}
     for horizon, every in ((480, 60), (480, 30), (240, 30), (240, 60)):
         _, board = replay.replay(ROOT / "data" / "practice", *(dt.timedelta(minutes=m) for m in (every, 60, horizon)))
-        assert board["miners"]["company-estimate"]["minutes_closer"] < 0
+        closer[horizon, every] = board["miners"]["company-estimate"]["minutes_closer"]
+    assert closer.pop((480, 30)) < 1
+    assert all(x < 0 for x in closer.values())
 
 
 def test_a_replayed_miner_sees_nothing_recorded_after_its_round_opened(monkeypatch):

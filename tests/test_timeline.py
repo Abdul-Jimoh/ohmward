@@ -114,3 +114,34 @@ def test_times_with_any_number_of_decimals_are_read():
     assert when("2026-12-24T13:13:11.75").microsecond == 750_000  # Python 3.10 can't read this by itself
     assert when("2026-12-24T13:13:11.7512345+00:00").microsecond == 751_234
     assert when("2026-12-24T13:13:11Z").utcoffset().total_seconds() == 0
+
+
+def reopened(feed, off_again):
+    """Back at 58 (seen at 60), then off again, and back for good at 300."""
+    feed.see(0, ukpn())
+    feed.see(60, ukpn(state="Restored", restored=58))
+    feed.see(off_again, ukpn())
+    feed.see(303, ukpn(state="Restored", restored=300))
+    feed.passes(0, 500)
+    return feed.read()
+
+
+def test_an_end_stands_once_the_power_was_back_for_an_hour(feed):
+    r = reopened(feed, off_again=120)
+    assert r.outcome("INCD-1", asked=at(30)).ended == at(58)
+    assert r.outcome("INCD-1", asked=at(200)).ended == at(300)  # asked about the second outage
+    assert r.outcome("INCD-1").ended == at(300)                 # the published rounds' rule
+
+
+def test_back_for_less_than_an_hour_isnt_an_end(feed):
+    assert reopened(feed, off_again=117).outcome("INCD-1", asked=at(30)).ended == at(300)
+
+
+def test_off_again_after_a_gap_is_cant_tell(feed):
+    """It may have been back for an hour or for ten minutes: we weren't looking."""
+    feed.see(0, ukpn())
+    feed.see(60, ukpn(state="Restored", restored=58))
+    feed.passes(0, 70)
+    feed.see(150, ukpn())
+    feed.passes(150, 500)
+    assert feed.read().outcome("INCD-1", asked=at(30)).status == "void"

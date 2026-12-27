@@ -129,6 +129,31 @@ def test_an_end_published_before_the_horizon_beats_a_late_look(feed):
     assert outcome_after_a_gap(feed, rules=2) == "void"
 
 
+def outcome_when_off_again(feed, rules, **gap):
+    """Back at 200, off again at 300, and still off when the round closes."""
+    feed.see(0, ukpn("C", estimate=200))
+    feed.see(201, ukpn("C", "Restored", estimate=200, restored=200))
+    feed.see(300, ukpn("C", estimate=600))
+    feed.passes(0, gap.get("stop", 700))
+    feed.passes(gap.get("back", 700), 700)
+    r = round_for(feed, ["x"])
+    r["rules"] = rules
+    return scoring.outcomes(r, feed.read(until=587))["C"]
+
+
+def test_going_off_again_doesnt_erase_an_end_that_stood_for_an_hour(feed):
+    o = outcome_when_off_again(feed, rules=2)
+    assert (o["status"], o["ended"]) == ("ended", at(200).isoformat())
+
+
+def test_the_published_rounds_still_let_a_reopened_cut_erase_its_end(feed):
+    assert outcome_when_off_again(feed, rules=1)["status"] == "outlasted"
+
+
+def test_off_at_the_horizon_isnt_outlasting_it_if_the_power_may_have_been_back(feed):
+    assert outcome_when_off_again(feed, rules=2, stop=210, back=300)["status"] == "void"
+
+
 def test_answering_only_easy_cuts_takes_nothing_from_the_miner_who_answered_all(day):
     good = {"A": at(110), "B": at(200), "C": at(210)}
     m = board(day, {"good": good, "easy": {"C": at(210)}})["miners"]
