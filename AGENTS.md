@@ -16,6 +16,7 @@ Ohmward is a Bittensor subnet. Miners forecast when power cuts that are off now 
 | `ohmward/miner.py` | FastAPI miner: signed requests in, sealed answers out, fingerprint on chain |
 | `ohmward/validator.py` | `open` a round, `score` rounds, set weights |
 | `ohmward/chain.py`, `ohmward/localnet.py` | Chain calls; sets up a subnet on a local chain |
+| `ohmward/attack.py` | One owner under many names, simulated through the real pay code |
 | `ohmward/replay.py`, `ohmward/measure.py` | Replay recorded cuts through the pay rule; measure the networks' own estimates |
 | `data/sample/` | The first 15 hours of the recording, which the two live rounds are scored on. Made by `scripts/bundle.py` |
 | `data/practice/` | The recording to 26 December, 13:24 UTC. The reference and the model were chosen on it |
@@ -23,12 +24,13 @@ Ohmward is a Bittensor subnet. Miners forecast when power cuts that are off now 
 
 ## Commands
 
-Python 3.10 to 3.14. The first four need nothing installed: they use only the standard library.
+Python 3.10 to 3.14. The first five need nothing installed: they use only the standard library.
 
 ```
 python3 -m ohmward.replay        # past rounds on recorded cuts: example miners, cheats, the company's estimate
 python3 -m ohmward.measure       # how far off the networks' own estimates are
 python3 -m ohmward.exam practice # the model against the company's estimate and the reference, on held-out parts of data/practice
+python3 -m ohmward.attack        # one owner, many names: share of pay under the old and new rule (about a minute)
 python3 -m ohmward.validator score --recording data/sample
 
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
@@ -46,7 +48,12 @@ scripts/local.sh down
 |---|---|
 | Repeating the reference earns nothing | `tests/test_scoring.py::test_matching_the_reference_earns_nothing` |
 | Skipping cuts is worse than repeating the reference | `::test_skipping_a_cut_costs_more_than_copying_the_reference` |
-| Same answers share one payment, compared as they are scored | `::test_identical_miners_share_one_payment`, `::test_answers_that_score_the_same_share_even_if_they_look_different` |
+| A miner is paid for what it adds to those ranked above it that day, in new rounds only | `tests/test_ranking.py::test_second_place_is_paid_for_what_it_takes_off_the_average_above_it`, `::test_each_day_is_ranked_by_itself`, `::test_published_rounds_keep_paying_each_miner_for_its_own_minutes` |
+| A better newcomer is paid from its first round | `::test_a_better_newcomer_is_paid_from_its_first_round` |
+| A guess that is only sometimes lucky isn't paid for its lucky day | `::test_a_guess_that_is_only_sometimes_lucky_isnt_paid_for_its_lucky_day` |
+| 5 and 20 names win a weak owner little; random guesses win nothing | `::test_a_weak_owner_wins_little_with_many_names`, `::test_random_guesses_under_many_names_win_nothing` |
+| The best owner still gains from extra names (a known hole) | `::test_what_is_left_the_best_owner_still_gains_from_extra_names`, `python3 -m ohmward.attack` |
+| Same answers share one payment, compared as they are scored | `tests/test_scoring.py::test_identical_miners_share_one_payment`, `::test_answers_that_score_the_same_share_even_if_they_look_different` |
 | Nothing is paid until a round closes | `::test_nothing_is_paid_until_the_round_closes` |
 | It doesn't matter when a validator does the sums, and two agree | `::test_the_sums_dont_depend_on_when_they_are_done`, `::test_two_validators_with_one_recording_agree` |
 | Tiny cuts, and cuts already over at the lock, don't count | `::test_tiny_cuts_and_cuts_that_ended_before_the_lock_dont_count` |
@@ -75,7 +82,10 @@ scripts/local.sh down
 - Local chain only. `sealed.json` records the block each fingerprint was in, but those chains ran on the author's machine (the two rounds were on two different local chains, and the first is gone), so it is not independent proof of time.
 - One validator has run. Agreement between two is tested on the scoring function, not on a network.
 - `//Name` keys are public development keys. `chain.refuse_dev_key` stops them being used off a local chain.
-- One owner can be paid several times: the same model shifted 3 minutes per name isn't grouped, nor are deliberately different guesses.
+- Extra names still pay the best owner: 74% to 91% of the pay with 20 randomly nudged names in `ohmward.attack` (second-best owner 23% to 7%). The weakest goes from 3% to 14%.
+- Whoever does best takes about 91% of the pay in a simulated run, with one name each. Shares always add up to 100%, so when nobody is truly better than the reference, luck is paid.
+- "Has to beat the reference over all the rounds being scored" can be dodged with a freshly registered name each day. Only registration fees stop that.
+- `score` counts every round in the folder. Nothing drops old rounds, so a miner that leaves keeps its share until they are removed.
 - `Cut.counts` accepts 3 calls in place of 3 confirmed customers at Northern Powergrid, and repeat calls add up in the feed (INCD-852057-A: 2 customers, 4 calls), so one person ringing three times may be enough. The two published rounds are scored by the older rule, which counts predicted customers.
 - In `test_exchange.py` the chain is faked; signatures and sealing are real. The real path is `scripts/local.sh`.
 - `data/rounds/*/answers.json` is a convenience copy. Delete it and `score` decrypts `sealed.json` again (needs the SDK and internet access).

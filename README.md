@@ -42,7 +42,7 @@ Phone networks, cold stores and generator-hire firms face the same choice. We ha
 2. **Ask.** The validator publishes every cut that is off now, with a *reference forecast* beside each. It looks at past cuts that had already lasted as long as this one, and moves the company's estimate by how far off it usually was from there. With no estimate to go on, it uses how much longer those cuts usually ran.
 3. **Seal.** Each miner has 90 seconds to answer for the whole list. Answers are encrypted until a set time against [drand](https://drand.love), a public clock nobody controls, and each one's fingerprint goes on chain. Until then nobody else can read them, not even the validator.
 4. **Settle.** Forecasts look eight hours ahead. The round closes 75 minutes after that, once restored cuts have had time to reopen, and the companies' records say when each cut ended.
-5. **Pay.** *You are paid for the minutes of error you take off the reference forecast, averaged over every cut on the list, and miners who give the same answers share one payment.*
+5. **Pay.** *Each day, miners are ranked by how much closer they came than the reference. Each is paid for the minutes they take off the average answer of those ranked above them, and miners who give the same answers share one payment.* The first in the ranking is measured against the reference itself.
 
 ### What stops cheating
 
@@ -51,10 +51,35 @@ Phone networks, cold stores and generator-hire firms face the same choice. We ha
 | Repeat the reference | Earns nothing |
 | Answer only the easy cuts | Each blank costs 60 minutes, so it is worse than repeating the reference |
 | Copy another miner | Their answer is sealed until the round has locked, and a sealed answer names its miner and round |
-| Run the same model under many names | Answers that typically score within 2 minutes of each other share one payment. **Not solved:** moving each name's answers by 3 minutes gets round it |
+| Run the same model under many names | A name is paid only for what it adds to those ranked above it, so near-copies earn almost nothing. For the best miner it is **not fully solved**: see [What's left of two holes](#whats-left-of-two-holes) |
+| Enter many random guesses and hope | A miner has to beat the reference that day and over all the rounds being scored. In our simulation 20 random names earned nothing while better miners were around |
 | Always say "soon" or "late" | A round pays only once it closes, so long cuts can't be left out. On the 40-hour recording both lose to the reference, by far in our eight-hour rounds. In four-hour rounds "late" loses by only 7 minutes there and earns the most on the first 15 hours alone, which is one reason we use eight |
-| Phone in a fake fault | Cuts with fewer than 3 customers don't count. Northern Powergrid also lists customers it only predicts are off, dozens from a single call, so there a cut needs 3 confirmed customers or 3 calls too. **Not solved:** repeat calls add up (we saw 4 calls about a cut with 2 customers), so one person could ring three times. UK Power Networks doesn't say whether its counts are confirmed |
+| Phone in a fake fault | Cuts with fewer than 3 customers don't count. Northern Powergrid also lists customers it only predicts are off, dozens from a single call, so there a cut needs 3 confirmed customers or 3 calls too. **Not solved:** repeat calls add up (we saw 4 calls about a cut with 2 customers), so one person could ring three times: see [What's left of two holes](#whats-left-of-two-holes). UK Power Networks doesn't say whether its counts are confirmed |
 | Edit an answer after the lock | It no longer matches its fingerprint on chain |
+
+### What's left of two holes
+
+**The best miner still gains from extra names.** We put made-up miners through the real pay code on real rounds: three owners, one better than the next, and one of them entering under many names. Share of the pay:
+
+| | Old rule | New rule |
+|---|---|---|
+| Best owner, 1 name | 40% | 74% |
+| Best owner, 5 names, 3 minutes apart | 76% | 77% |
+| Best owner, 20 names, 3 minutes apart | 93% | 78% |
+| Best owner, 5 names, nudged at random | 75% | 84% |
+| Best owner, 20 names, nudged at random | 92% | **91%** |
+| Weakest owner, 1 name | 26% | 3% |
+| Weakest owner, 5 names, nudged at random | 60% | 6% |
+| Weakest owner, 20 names, nudged at random | 86% | 14% |
+
+*`python3 -m ohmward.attack`, 96 runs. The new column is good to about 7 points for the best owner and 5 for the weakest.*
+
+- With 20 randomly nudged names the best owner goes from 74% to 91%, and the second-best falls from 23% to 7%. The weakest owner gains too, from 3% to 14%.
+- Even with one name each, the new rule pays the day's winner nearly everything: whoever did best in a run took 91% of its pay on average. Second place earns mostly by being the best at other times.
+- When nobody is really better than the reference, whoever got lucky takes the pay, because the shares always add up to 100%. So the subnet needs miners with real skill.
+- Someone who registers a fresh name each day has no past to answer for, so a lucky day would pay. Registration fees are the only thing in the way.
+
+**One person can probably still make a small Northern Powergrid fault count by ringing three times.** Three calls count in place of three confirmed customers, and the feed adds up repeat calls: we saw 4 calls about a cut with 2 customers. Counting confirmed customers only would close this, but it would drop 21 of the 46 settled cuts we recorded there with 3 or more customers listed. Today's rule drops 5.
 
 ### When is a cut over?
 
@@ -72,7 +97,7 @@ We sealed two rounds on cuts that were off at the time, then waited more than ni
 | A copy of the example miner | -33.1 | 85.4 | 32.1 | 50% |
 | The reference | 0.0 | 0.0 | 0.0 | 0% |
 
-*Average minutes closer than the reference, per cut. These rounds used our first reference and first example miner, both since replaced. They are always scored by the rules they were published under.*
+*Average minutes closer than the reference, per cut. These rounds used our first reference, first example miner and first pay rule, all since replaced. They are always scored by the rules they were published under.*
 
 The example miner lost the first round and won the second. The copy had to split one payment with it, as intended, and the local chain revealed those weights.
 
@@ -153,7 +178,7 @@ Tests: `.venv/bin/python -m pytest -q` after `up` has made the environment. The 
 - No page or app. Everything is in the terminal.
 - No model that clearly beats the reference, and the evidence is thin: 40 hours over a quiet holiday. The test on unseen cuts comes next.
 - Miners are asked when a cut will end. The question about lasting beyond 3 and 6 hours is only in the test so far, not in the rounds.
-- One owner can still be paid several times, by nudging one model's answers a few minutes per name or by guessing many different ways. In our review, four names 3 minutes apart were each paid in full. This is the biggest hole in the pay rule.
+- The best miner still gains from extra names, and three calls from one person may still make a small fault count. Both are measured [above](#whats-left-of-two-holes). No round has been sealed under the new pay rule yet.
 - Some cuts go off again after more than an hour: eleven of the 237 we saw restored in the 40 hours, some more than once. We count the first end and treat the rest as a new outage. To the shop it may feel like one long cut.
 
 ## Data, credits and reuse
