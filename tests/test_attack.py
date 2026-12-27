@@ -28,7 +28,7 @@ def test_taking_turns_with_fresh_names_wins_nothing(renew):
 
 @pytest.mark.parametrize("trick", ["late", "soon", "random"])
 @pytest.mark.parametrize("renew", ["", "losers", "daily"])
-def test_an_owner_with_no_model_wins_nothing_by_luck(trick, renew):
+def test_these_guesses_with_no_model_win_nothing(trick, renew):
     assert share("nobody", trick, 20, renew, runs=4)["nobody"] < 0.01
 
 
@@ -67,6 +67,25 @@ def test_what_is_left_in_a_storm_fresh_names_that_take_turns_get_a_little():
     one, many = (share("best", trick, n, renew, stormy=True, runs=6)["best"]
                  for trick, n, renew in (("one name", 1, ""), ("taking turns", 20, "daily")))
     assert 0.02 < many < 0.3 < 0.7 < one
+
+
+def test_what_is_left_no_model_can_win_in_a_storm_while_miners_are_weak():
+    """A known hole: names that each move the reference by their own fixed amount. When a day's cuts all go one way, one of
+    them wins on nearly all. Against miners with real skill it wins nothing."""
+    assert share("nobody", "offsets", 20, "daily", stormy=True, runs=6)["nobody"] > 0.3
+    skilled = [attack.play(seed, "second", "one name", 1, stormy=True, days=5) for seed in range(3)]
+    guesses = [attack.play(seed, "nobody", "offsets", 20, "daily", stormy=True, days=5) for seed in range(3)]
+    for real, guessed in zip(skilled, guesses):
+        both = [({**r, "miners": sorted({*r["miners"], *g["miners"]} - {"example"})}, {**a, **b}, o)
+                for (r, a, o), (g, b, _) in zip(real, guessed)]
+        assert attack.shares(both)["nobody"] < 0.05
+
+
+def test_what_is_left_fresh_names_that_join_late_gain_in_a_storm():
+    """A known hole: rounds from before a name was first asked don't count against it, so one of many may join at a good time."""
+    one, many = (share("second", trick, n, renew, stormy=True, runs=6)["second"]
+                 for trick, n, renew in (("one name", 1, ""), ("joining late", 20, "daily")))
+    assert one < 0.25 < many
 
 
 def test_a_weak_owner_wins_little_with_many_names():

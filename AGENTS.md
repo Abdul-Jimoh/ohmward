@@ -59,7 +59,9 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 | A newcomer isn't marked down for rounds before it was first asked | `tests/test_missed.py::test_rounds_before_a_miner_was_first_asked_arent_held_against_it` |
 | The published rounds use neither check | `tests/test_proof.py::test_the_published_rounds_need_no_proof`, `tests/test_missed.py::test_the_published_rounds_are_paid_without_stand_ins` |
 | Names that take turns win nothing, new names included | `tests/test_attack.py::test_taking_turns_wins_nothing`, `::test_taking_turns_wins_nothing_even_for_the_best_owner`, `::test_taking_turns_with_fresh_names_wins_nothing` |
-| 20 names with no model win nothing by luck, even if replaced daily | `::test_an_owner_with_no_model_wins_nothing_by_luck` |
+| 20 names saying late, soon or random guesses win nothing, even if replaced daily | `::test_these_guesses_with_no_model_win_nothing` |
+| 20 names that each shift the reference by a fixed amount can win by luck in a storm, against weak miners only (known hole) | `::test_what_is_left_no_model_can_win_in_a_storm_while_miners_are_weak` |
+| New names that join one after another gain in a storm (known hole) | `::test_what_is_left_fresh_names_that_join_late_gain_in_a_storm` |
 | Each of the two checks is needed | `::test_each_fix_is_needed` |
 | Names that pass honestly and then cheat win nothing from it | `::test_names_that_prove_themselves_and_then_cheat_win_nothing_from_it` |
 | Nudged names still pay a good miner; in a storm, new names taking turns get a little (known holes) | `::test_what_is_left_nudged_names_still_gain`, `::test_what_is_left_in_a_storm_fresh_names_that_take_turns_get_a_little`, `python3 -m ohmward.attack` |
@@ -95,8 +97,10 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 - `sealed.json` records the block each fingerprint was in, but those chains ran on the author's machine (the two rounds were on two different local chains, and the first is gone), so it is not independent proof of time.
 - One validator has run. Agreement between two is tested on the scoring function, not on a network.
 - `//Name` keys are public development keys. `chain.refuse_dev_key` stops them being used off a local chain.
-- Extra names still pay, in `ohmward.attack`: with 20 randomly nudged names the best owner goes from 83% to 88%, the second from 19% to 30%, the weakest from 2% to 5%.
-- The luck test counts cuts as separate. When a day's cuts are made alike ("stormy"), the best owner gets 14% by taking turns under 20 new names a day (89% honestly), the second 4%.
+- Extra names still pay, in `ohmward.attack`. With 20 names whose answers are each moved 45 minutes either way, the best owner goes from 83% to 91%, the second from 19% to 39%, the weakest from 2% to 9%. Moved by random amounts: 88%, 30%, 5%.
+- The luck test counts cuts as separate. When a day's cuts are made alike ("stormy"), an owner with no model takes 56% from the example miner with 20 new names a day, each a fixed shift of the reference; 25% on ordinary days if the names are kept (+-18). Against the made-up skilled miners it takes about 0%. No fixed shift passes on `data/practice`.
+- Rounds before a name was first asked don't count against it, so new names can join at a good time: stormy, 20 a day, the second owner goes from 9% to 42% and the weakest from 1% to 27%. Same answers are grouped, but each such name is ranked by its own few rounds.
+- New names taking turns in a storm get the best owner 14% (89% honestly).
 - The attack simulation draws again from the 68 cuts of a calm 40 hours, and its skilled miners are made up. It runs the pay code, not a chain.
 - Nobody passes the luck test on `data/practice`: the example miner's lead is 0.6 times what chance gives, where 3 is needed. In simulated weeks it would need about 600 hourly rounds. Until somebody passes, weights go to uid 0, the subnet owner's slot.
 - A lead is added up over every round in the folder, so a miner that passed and then got worse keeps its pass until its losses use it up. It still earns only on days it beats the reference.

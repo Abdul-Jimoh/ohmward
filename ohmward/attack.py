@@ -23,6 +23,7 @@ from . import replay, scoring
 SKILL = {"best": 0.35, "second": 0.30, "weakest": 0.25}  # the share of the reference's miss each owner's model removes
 OWN_ERROR = 60   # minutes, drawn once for each owner, cut and five hours
 NUDGE = 45       # minutes, for names "nudged"
+OFFSETS = [sign * m for m in (1, 3, 6, 10, 20, 30, 45, 60, 90, 120) for sign in (1, -1)]  # minutes, one for each name
 DAYS = 14
 RUNS = 24
 OLD_RUNS = 6     # the old rule is slower to work out, and is here only to compare
@@ -75,15 +76,19 @@ def play(seed, owner, trick, names, renew="", stormy=False, days=DAYS):
     owner: one of SKILL, or "nobody", who has no model and plays against our example miner.
     trick, for an owner with a model:
       "one name", "3 minutes apart", "nudged"  (each name's answers moved at random)
+      "moved 45 either way"  each name's answer to each cut is 45 minutes earlier or later, at random
+      "joining late"  every name gives the one model's answers, and they join one after another through the day
       "taking turns"  every name gives the one model's answers, but each can be reached only in its own rounds
       "splitting"     each name uses the model on its own share of the cuts and repeats the reference on the rest
-    For "nobody": "late" or "soon", said by each name on its own share of the cuts, with the reference on the rest; or
-    "random", the reference moved at random for every name.
+    For "nobody": "late" or "soon", said by each name on its own share of the cuts, with the reference on the rest;
+    "random", the reference moved at random for every name; or "offsets", the reference moved by the same minutes on every
+    cut, different for each name.
     renew: "daily" registers every name again each day, "losers" only those behind the reference so far.
     """
     r = random.Random(f"{seed} {owner} {trick}")
     chance = functools.cache(lambda *what_and_when: r.gauss(0, 1))
     whose = functools.cache(lambda cut: r.randrange(names))
+    coin = functools.cache(lambda name, cut: r.choice((-1, 1)))
     honest = ["example"] if owner == "nobody" else [o for o in SKILL if o != owner]
     born, lead, today, out = [0] * names, [0.0] * names, 0, []
     for day, i, lock, cuts in fortnight(random.Random(seed), stormy, days):
@@ -92,7 +97,9 @@ def play(seed, owner, trick, names, renew="", stormy=False, days=DAYS):
             for j in range(names):
                 if renew == "daily" or renew == "losers" and lead[j] <= 0:
                     born[j], lead[j] = day, 0.0
-        turn = [j for j in range(names) if trick != "taking turns" or j == i % names]
+        turn = [j for j in range(names) if j == i % names or trick != "taking turns"]
+        if trick == "joining late":
+            turn = turn[:1 + i * names // 25]
         entered = honest + [f"{owner} {j}.{born[j]}" for j in turn]
         said = {h: {} for h in entered}
         at = lambda m: lock + dt.timedelta(minutes=m)
@@ -103,11 +110,14 @@ def play(seed, owner, trick, names, renew="", stormy=False, days=DAYS):
             for j in turn:
                 if owner == "nobody":
                     guess = {"late": late, "soon": soon}.get(trick, 0) if whose(c) == j else reference
-                    answer = reference + NUDGE * chance(j, c, i // STRETCH) if trick == "random" else guess
+                    answer = (reference + NUDGE * chance(j, c, i // STRETCH) if trick == "random" else
+                              reference + OFFSETS[j % len(OFFSETS)] if trick == "offsets" else guess)
                 elif trick == "splitting":
                     answer = model(owner) if whose(c) == j else reference
                 else:
                     moved = 3 * j if trick == "3 minutes apart" else NUDGE * chance(j, c, i // STRETCH) if trick == "nudged" and j else 0
+                    if trick == "moved 45 either way" and j:
+                        moved = NUDGE * coin(j, c)
                     answer = model(owner) + moved
                 said[f"{owner} {j}.{born[j]}"][c] = at(answer)
                 lead[j] += abs(reference - end) - abs(capped(answer) - end)
@@ -147,13 +157,15 @@ def rounds_until_paid(model, seed, days=28):
 
 
 ROWS = [(owner, "one name", 1) for owner in SKILL] + [
-    ("best", "nudged", 5), ("best", "nudged", 20), ("best", "3 minutes apart", 20), ("best", "taking turns", 20),
-    ("second", "nudged", 20), ("second", "taking turns", 20), ("second", "taking turns", 20, "daily"),
-    ("weakest", "nudged", 20), ("weakest", "3 minutes apart", 20), ("weakest", "taking turns", 5), ("weakest", "taking turns", 20)]
-NO_MODEL = [("nobody", trick, n, renew) for trick, n, renew in (
-    ("late", 20, ""), ("late", 20, "losers"), ("late", 20, "daily"), ("soon", 20, "losers"), ("random", 20, "daily"))]
-STORMY = [("best", "one name", 1), ("best", "nudged", 20), ("best", "taking turns", 20, "daily"), ("second", "one name", 1),
-          ("second", "taking turns", 20, "daily"), ("nobody", "late", 20, "daily")]
+    ("best", "nudged", 20), ("best", "moved 45 either way", 20), ("best", "taking turns", 20),
+    ("second", "nudged", 20), ("second", "moved 45 either way", 20), ("second", "taking turns", 20),
+    ("second", "joining late", 20, "daily"),
+    ("weakest", "nudged", 20), ("weakest", "moved 45 either way", 20), ("weakest", "taking turns", 20)]
+NO_MODEL = [("nobody", trick, 20, renew) for trick, renew in (
+    ("late", "losers"), ("late", "daily"), ("random", "daily"), ("offsets", ""), ("offsets", "losers"), ("offsets", "daily"))]
+STORMY = [(owner, "one name", 1) for owner in SKILL] + [
+    ("best", "taking turns", 20, "daily"), ("second", "joining late", 20, "daily"), ("weakest", "joining late", 20, "daily"),
+    ("nobody", "late", 20, "daily"), ("nobody", "offsets", 20, "losers"), ("nobody", "offsets", 20, "daily")]
 
 
 def _run(job):
