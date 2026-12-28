@@ -4,7 +4,7 @@ The power goes out and a shop's freezers start to warm. Should the owner wait, o
 
 **Ohmward forecasts when the power will really come back.** It is a Bittensor subnet: miners compete to forecast the end of real power cuts, their answers are sealed before anyone can know, and the power companies' own records decide who was right.
 
-*Working prototype for Checkpoint #2 of the 2026 Bittensor Global Hackathon, Track 1. It runs on a local chain. It is not on testnet yet.*
+*Built for the 2026 Bittensor Global Hackathon, Track 1. It is live on Bittensor's test network as subnet **808**, where it has sealed rounds since 28 December. No miner has earned pay under today's rule yet: [here is why](#what-can-still-be-cheated).*
 
 ![A round being sealed: 21 real power cuts, three miners](docs/round.png)
 
@@ -172,7 +172,9 @@ python3 -m ohmward.validator score --recording data/sample
 
 To open the seals yourself instead of trusting ours, install the project (below), delete the `answers.json` files and run it again.
 
-What this does and doesn't prove: the encryption shows nobody could read an answer early. That it was made *before* the outcome rests on the fingerprint's place on the chain, and so far that chain ran on our own machine. On testnet, anyone will be able to check it.
+What this does and doesn't prove: the encryption shows nobody could read an answer early. That it was made *before* the outcome rests on the fingerprint's place on the chain, and for these two rounds that chain ran on our own machine.
+
+Since 28 December rounds are sealed on testnet, subnet 808, where the fingerprints are on a chain we don't run. Their files aren't here yet. They ask about the same cuts as our test on unseen data, so we don't open, score or publish them until that test has been run.
 
 ## Run the whole subnet
 
@@ -191,14 +193,15 @@ Tests: `.venv/bin/python -m pytest -q` after `up` has made the environment. The 
 
 ## What works and what doesn't
 
-**Works:** recording three networks, following each cut to a settled end, sealed rounds with signed requests, scoring two live rounds, weights set and revealed on a local chain, replay.
+**Works:** recording three networks, following each cut to a settled end, sealed rounds with signed requests, scoring two live rounds, weights set and revealed on a local chain, replay. On testnet: a subnet with three miners and a validator, and sealed rounds with their fingerprints on chain.
 
 **Not yet:**
-- No testnet subnet yet: the script that makes one is ready ([testnet.sh](scripts/testnet.sh)) but has only been rehearsed on a local chain. Only one validator has run.
+- On testnet, rounds are sealed but none has been scored, so no weights have been set there. All three miners and the only validator are ours and run on one laptop.
+- No miner has passed the luck test, so nobody has earned pay under the new rule.
 - No page or app. Everything is in the terminal.
 - No model that clearly beats the reference, and the evidence is thin: 40 hours over a quiet holiday. The test on unseen cuts comes next.
 - Miners are asked when a cut will end. The question about lasting beyond 3 and 6 hours is only in the test so far, not in the rounds.
-- Many names can still win pay, by differing from each other or, while miners are weak, by luck. A single name with a trivial correction to the reference can too, and three calls from one person may still make a small fault count. All of this is measured [above](#what-can-still-be-cheated). No round has been sealed under the new pay rule yet.
+- Many names can still win pay, by differing from each other or, while miners are weak, by luck. A single name with a trivial correction to the reference can too, and three calls from one person may still make a small fault count. All of this is measured [above](#what-can-still-be-cheated). Rounds under the new pay rule have been sealed, but none has been scored yet.
 - Some cuts go off again after more than an hour: eleven of the 237 we saw restored in the 40 hours, some more than once. We count the first end and treat the rest as a new outage. To the shop it may feel like one long cut.
 
 ## Data, credits and reuse
