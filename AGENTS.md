@@ -17,7 +17,7 @@ Ohmward is a Bittensor subnet. Miners forecast when power cuts that are off now 
 | `ohmward/validator.py` | `open` a round, `score` rounds, set weights |
 | `ohmward/chain.py`, `ohmward/subnet.py`, `ohmward/localnet.py` | Chain calls; the steps that make a subnet and fill it; the same steps on a local chain |
 | `scripts/local.sh`, `scripts/testnet.sh` | Run a subnet on a local chain, or on testnet |
-| `scripts/hourly.sh` | Seals a round on testnet every hour, restarting miners that have died |
+| `ohmward/hourly.py` | Seals a round on testnet every hour, restarting miners that have died or don't answer |
 | `ohmward/attack.py` | One owner under many names, simulated through the real pay code |
 | `ohmward/replay.py`, `ohmward/measure.py` | Replay recorded cuts through the pay rule; measure the networks' own estimates |
 | `data/sample/` | The first 15 hours of the recording, which the two live rounds are scored on. Made by `scripts/bundle.py` |
@@ -56,7 +56,7 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 | A miner is paid for what it adds to those ranked above it that day, in new rounds only | `tests/test_ranking.py::test_second_place_is_paid_for_what_it_takes_off_the_average_above_it`, `::test_each_day_is_ranked_by_itself`, `::test_published_rounds_keep_paying_each_miner_for_its_own_minutes` |
 | Nobody is paid until their lead is 3 times what chance gives, over at least 9 different cuts | `tests/test_proof.py::test_eight_cuts_are_never_enough_and_nine_equal_leads_are`, `::test_a_lead_smaller_than_its_ups_and_downs_isnt_proof`, `::test_asking_about_the_same_cuts_again_isnt_more_proof` |
 | The lead must also be 2.5 times what chance gives with each day's cuts added together, which takes at least 7 days | `tests/test_proof_by_day.py::test_six_days_are_never_enough_and_seven_equal_ones_are`, `::test_one_huge_day_isnt_proof`, `::test_just_under_isnt_enough` |
-| Days are counted both by when a lead was won and by when that miner was first asked about the cut, and the lead has to hold in both | `::test_one_good_round_isnt_seven_days`, `::test_a_cut_that_lasts_for_days_counts_on_the_first_of_them_only`, `::test_a_newcomer_cant_collect_days_from_before_it_came` |
+| Days are counted both by when a lead was won and by when that miner was first asked about the cut, and the lead has to hold in both | `::test_one_good_round_isnt_seven_days`, `::test_a_cut_that_lasts_for_days_counts_on_the_first_of_them_only`, `::test_the_same_cuts_a_few_at_a_time_arent_new_luck_every_day`, `::test_a_newcomer_cant_collect_days_from_before_it_came` |
 | Once a miner passes, its earlier rounds count too | `tests/test_proof.py::test_a_newcomer_waits_and_then_its_earlier_days_count_too`, `tests/test_proof_by_day.py::test_once_the_lead_holds_the_earlier_days_are_paid_too` |
 | A missed round counts as repeating the reference, however it was missed; a blank in an answered round costs an hour | `tests/test_missed.py::test_a_missed_round_counts_as_repeating_the_reference`, `::test_both_ways_of_missing_a_round_pay_the_same`, `::test_leaving_some_cuts_blank_still_costs_an_hour_each` |
 | A newcomer isn't marked down for rounds before it was first asked | `tests/test_missed.py::test_rounds_before_a_miner_was_first_asked_arent_held_against_it` |
@@ -85,6 +85,7 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 | The exam won't open early, or with a changed model | `tests/test_exam.py::test_too_few_cuts_opens_nothing`, `::test_a_changed_model_cant_sit_the_exam`, `::test_the_model_is_the_one_that_was_frozen` |
 | Late, altered, mistimed or junk answers are refused, and none of them can end the round | `tests/test_exchange.py` |
 | Nobody can open an answer early | `tests/test_exchange.py::test_a_sealed_answer_is_accepted_and_nobody_can_open_it_early` |
+| A round that hangs or fails doesn't stop the next hour's, miners that don't answer are restarted, and no other program is ever stopped | `tests/test_hourly.py` |
 | Making the subnet asks before each step, skips what the chain shows as done, waits until names are cheap, and asks again if a price has gone up | `tests/test_subnet.py` |
 | Nothing but the exam reads a folder called london, where the unseen recording is kept: the check is in `timeline.Recording` itself | `tests/test_unseen.py` |
 | The live rounds' scores | `python3 -m ohmward.validator score --recording data/sample` |
