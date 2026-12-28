@@ -23,6 +23,7 @@ import bisect
 import copy
 import datetime as dt
 import gzip
+import itertools
 import json
 import pathlib
 import re
@@ -130,6 +131,28 @@ def _lines(path):
                 continue  # a line cut short by a crash
 
 
+class _SplitPass(Exception):
+    """Rows seen at one moment aren't next to each other in the files. The recorder never writes them like that."""
+
+
+def _one_by_one(rows):
+    """(moment, rows seen then), holding only one pass in memory."""
+    done = set()
+    for seen, batch in itertools.groupby(rows, key=lambda x: x["seen"]):
+        if seen in done:
+            raise _SplitPass
+        done.add(seen)
+        yield seen, batch
+
+
+def _all_at_once(rows):
+    """The same, whatever order the rows are in."""
+    batches = {}
+    for x in rows:
+        batches.setdefault(x["seen"], []).append(x)
+    return batches.items()
+
+
 class Recording:
     """Everything the recorder saw up to `until`. Nothing later is read, so a replay can't peek."""
 
@@ -143,19 +166,21 @@ class Recording:
                 for n in READERS:
                     if line.get(n):
                         self.passes[n].append(at)
+        try:  # one pass at a time: weeks of recording don't fit in memory when several miners read them at once
+            self._read(folder, _one_by_one)
+        except _SplitPass:
+            self._read(folder, _all_at_once)
+
+    def _read(self, folder, batches):
         self.cuts = {}
         for network, read in READERS.items():
-            rows = []
-            for path in sorted(folder.glob(f"{network}-*.jsonl*")):
-                rows += [x for x in _lines(path) if until is None or dt.datetime.fromisoformat(x["seen"]) <= until]
-            self._build(network, rows, read)
+            rows = (x for path in sorted(folder.glob(f"{network}-*.jsonl*")) for x in _lines(path)
+                    if self.until is None or dt.datetime.fromisoformat(x["seen"]) <= self.until)
+            self._build(network, batches(rows), read)
 
-    def _build(self, network, rows, read):
+    def _build(self, network, batches, read):
         owner, live = {}, {}  # feed key -> cut, cut -> its keys still in the feed
-        batches = {}
-        for x in rows:
-            batches.setdefault(x["seen"], []).append(x)
-        for seen, batch in batches.items():
+        for seen, batch in batches:
             seen = dt.datetime.fromisoformat(seen)
             touched = {}
             for x in batch:

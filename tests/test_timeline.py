@@ -1,9 +1,13 @@
 import datetime as dt
 import pathlib
 
+import pytest
 from conftest import at, npg, ukpn
 
+from ohmward import timeline
 from ohmward.timeline import Recording
+
+ROOT = pathlib.Path(__file__).parent.parent
 
 
 def test_a_restored_cut_settles_after_an_hour(feed):
@@ -146,3 +150,22 @@ def test_off_again_after_a_gap_is_cant_tell(feed):
     feed.see(150, ukpn())
     feed.passes(150, 500)
     assert feed.read().outcome("INCD-1", asked=at(30)).status == "void"
+
+
+def test_reading_one_pass_at_a_time_gives_the_same_cuts_as_reading_everything(monkeypatch):
+    ways = []
+    for way in (timeline._one_by_one, timeline._all_at_once):
+        monkeypatch.setattr(timeline, "_one_by_one", way)
+        ways.append(Recording(ROOT / "data" / "practice").cuts)
+    assert ways[0] == ways[1] and len(ways[0]) > 200
+
+
+def test_a_pass_whose_rows_are_split_up_is_still_read_as_one_pass(feed):
+    """Two postcodes of one cut seen in the same pass, with another pass written in between. The cut is off while either is."""
+    feed.passes(0, 9)
+    feed.see(3, npg(postcode="A"), network="npg", key="A")
+    feed.see(6, npg(postcode="A", customers=50), network="npg", key="A")
+    feed.see(3, npg(status=0, postcode="B"), network="npg", key="B")
+    with pytest.raises(timeline._SplitPass):
+        list(timeline._one_by_one(timeline._lines(feed.folder / "npg-2026-12-24.jsonl")))
+    assert [(v.seen, v.customers) for v in feed.read().cuts["INCD-9"].versions] == [(at(3), 30), (at(6), 50)]
