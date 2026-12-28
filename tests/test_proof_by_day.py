@@ -52,6 +52,21 @@ def test_a_cut_that_lasts_for_days_counts_on_the_first_of_them_only():
     assert m["times_chance_by_day"] == 1.0 and m["share"] == 0
 
 
+@pytest.mark.parametrize("before", [[200], None], ids=["repeating the reference", "silent"])
+def test_one_good_round_isnt_seven_days(before):
+    """Three long cuts start on each of seven days and are all still off on the last. A name that does nothing until then
+    and answers that one round well has had one good day, not seven."""
+    rounds = []
+    for d in range(1, 8):
+        ids = [f"{start}-{n}" for start in range(1, d + 1) for n in range(3)]
+        says = [480] * len(ids) if d == 7 else before and before * len(ids)
+        r, a, o = judged([480] * len(ids), day=d, late=says or [None] * len(ids))
+        named = lambda by_cut: dict(zip(ids, by_cut.values()))
+        rounds.append(({**r, "cuts": named(r["cuts"])}, {h: named(x) for h, x in a.items()}, named(o)))
+    m = miners(rounds)["late"]
+    assert m["times_chance"] > scoring.PROOF and m["times_chance_by_day"] == 1.0 and m["share"] == 0
+
+
 def test_a_newcomer_cant_collect_days_from_before_it_came():
     """Cuts others were first asked about on seven different days, and all still off on the eighth, when the newcomer joins."""
     old = week([50] * 7, name="old")

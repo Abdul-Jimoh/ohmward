@@ -215,15 +215,17 @@ def times_chance(leads):
     return sum(leads.values()) / chance if chance else 0.0
 
 
-def proven(by_cut, by_day):
-    """Rules 2: is this lead bigger than luck, both cut by cut and day by day? Both add up to the same total.
+def proven(by_cut, *by_day):
+    """Rules 2: is this lead bigger than luck, both cut by cut and day by day? All add up to the same total.
 
-    Cuts in one storm aren't separate luck, so days are tested too. A cut belongs to the day this miner was first asked
-    about it, however long it lasts: it can't count as two days, and a miner can't have more days than it has been here.
+    Cuts in one storm aren't separate luck, so days are tested too. A cut that lasts for days is asked about on each of
+    them, so days are counted in two ways and the lead has to hold in both:
+      * by the day the lead was won. Otherwise one good round about cuts first asked about on seven days would be seven days.
+      * by the day this miner was first asked about the cut. Otherwise the same few cuts would be new luck every day.
     """
     total = sum(by_cut.values())
     return total > 0 and all(total ** 2 >= need ** 2 * sum(x * x for x in leads.values())
-                             for need, leads in ((PROOF, by_cut), (PROOF_BY_DAY, by_day)))
+                             for need, leads in ((PROOF, by_cut), *((PROOF_BY_DAY, days) for days in by_day)))
 
 
 def added(mean, passed, teams, asked):
@@ -272,7 +274,7 @@ def pay(rounds, read):
 def scoreboard(judged):
     """judged: [(round, answers, outcomes)]. Rounds under rules 2 are paid day by day (UTC, by when answers locked).
 
-    `times_chance` (cut by cut) and `times_chance_by_day` are None for a miner that has only been in rounds under
+    `times_chance` (cut by cut) and `times_chance_by_day` (the lower of the two ways of counting days) are None for a miner that has only been in rounds under
     rules 1, which don't use them.
     """
     hotkeys = sorted({h for r, *_ in judged for h in r["miners"]})
@@ -288,7 +290,7 @@ def scoreboard(judged):
             first.setdefault(h, lock)
         if closed:
             pools.setdefault(lock.astimezone(dt.timezone.utc).date().isoformat() if new else "rules 1", []).append((round_, answers, o))
-    by_cut, by_day, day_of = ({h: {} for h in first} for _ in range(3))
+    by_cut, by_day_won, by_day_asked, day_asked = ({h: {} for h in first} for _ in range(4))
     for day in pools:
         if day != "rules 1":
             pools[day] = stand_in(pools[day], first)
@@ -298,9 +300,10 @@ def scoreboard(judged):
                     for c, x in closer.items():
                         whole = round(1000 * x)  # whole numbers, so every validator gets one answer
                         by_cut[h][c] = by_cut[h].get(c, 0) + whole
-                        its_day = day_of[h].setdefault(c, day)
-                        by_day[h][its_day] = by_day[h].get(its_day, 0) + whole
-    passed = {h for h in first if proven(by_cut[h], by_day[h])}
+                        by_day_won[h][day] = by_day_won[h].get(day, 0) + whole
+                        asked_on = day_asked[h].setdefault(c, day)
+                        by_day_asked[h][asked_on] = by_day_asked[h].get(asked_on, 0) + whole
+    passed = {h for h in first if proven(by_cut[h], by_day_won[h], by_day_asked[h])}
     every = {h: [] for h in hotkeys}
     earned, same = {h: 0.0 for h in hotkeys}, {h: set() for h in hotkeys}
     for day, pool in sorted(pools.items()):
@@ -321,7 +324,7 @@ def scoreboard(judged):
     for h, x in _average(every).items():
         board["miners"][h] = {"minutes_closer": round(x, 3), "same_as": sorted(same[h]),
                               "times_chance": round(times_chance(by_cut[h]), 2) if h in first else None,
-                              "times_chance_by_day": round(times_chance(by_day[h]), 2) if h in first else None,
+                              "times_chance_by_day": round(min(times_chance(by_day_won[h]), times_chance(by_day_asked[h])), 2) if h in first else None,
                               "share": round(earned[h] / total, 6) if total else 0.0}
     statuses = [o["status"] for r in board["rounds"].values() for o in r["outcomes"].values()]
     board["counts"] = {s: statuses.count(s) for s in ("ended", "outlasted", "open", "void")}
