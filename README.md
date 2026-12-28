@@ -53,7 +53,7 @@ Phone networks, cold stores and generator-hire firms face the same choice. We ha
 | Copy another miner | Their answer is sealed until the round has locked, and a sealed answer names its miner and round |
 | Run the same model under many names | A name is paid only for what it adds to those ranked above it, so near-copies earn almost nothing. **Not solved** for names that differ more: see [What can still be cheated](#what-can-still-be-cheated) |
 | Let the names take turns, so that some meet only good rounds | Once a miner has been asked, a round it misses counts as repeating the reference. In our simulation this earns nothing, in a storm too. New names that join one after another, with only the lucky ones kept, gain a little: see [What can still be cheated](#what-can-still-be-cheated) |
-| Enter many random guesses and hope | A lucky day isn't enough: the lead has to be clearly bigger than chance over many cuts and at least seven days. In our simulation 20 names of random guesses earn nothing, even if the losing ones are replaced every day. **Not solved** for names that each shift the reference by a fixed amount, while miners are weak: see [What can still be cheated](#what-can-still-be-cheated) |
+| Enter many random guesses and hope | A lucky day isn't enough: the lead has to be clearly bigger than chance over many cuts and at least seven days. In our simulation 20 names of random guesses earn nothing, even if the losing ones are replaced every day. **Not solved** while miners are weak: a small fixed correction to the reference can win, under one name or many: see [What can still be cheated](#what-can-still-be-cheated) |
 | Always say "soon" or "late" | A round pays only once it closes, so long cuts can't be left out. Said about every cut, under one name, both lose to the reference on the 40-hour recording, by far in our eight-hour rounds. In four-hour rounds "late" loses by only 7 minutes there and is 1.6 minutes ahead on the first 15 hours alone, which is one reason we use eight |
 | Phone in a fake fault | Cuts with fewer than 3 customers don't count. Northern Powergrid also lists customers it only predicts are off, dozens from a single call, so there a cut needs 3 confirmed customers or 3 calls too. **Not solved:** repeat calls add up (we saw 4 calls about a cut with 2 customers), so one person could ring three times: see [What can still be cheated](#what-can-still-be-cheated). UK Power Networks doesn't say whether its counts are confirmed |
 | Edit an answer after the lock | It no longer matches its fingerprint on chain |
@@ -73,6 +73,9 @@ We put made-up miners through the real pay code: three owners, one better than t
 | Weakest owner, 20 names, taking turns | 87% | 0% |
 | No model, 20 names of random guesses, all new every day | 96% | 0% |
 | No model, 20 names, each with its own fixed shift of the reference | 29% | **17%** |
+| The same over four weeks instead of two | 12% | **30%** |
+| No model, 1 name: the reference plus 10 minutes when it is under 150 minutes away | 30% | **76%** |
+| The same over four weeks instead of two | 17% | **44%** |
 | Stormy: second owner, 1 name | 33% | 9% |
 | Stormy: second owner, 20 names, each answer moved 45 minutes either way | 57% | **25%** |
 | Stormy: second owner, 20 new names a day, joining one after another | 93% | 0% |
@@ -81,17 +84,17 @@ We put made-up miners through the real pay code: three owners, one better than t
 | Stormy: the same, but only the names that are behind are replaced each day | 87% | **8%** |
 | The same, when each storm lasts three days | 59% | **21%** |
 
-*`python3 -m ohmward.attack`, 24 runs. The new column is good to about 5 points, except the three rows with fixed shifts that aren't 0%: 15, 11 and 17 points.*
+*`python3 -m ohmward.attack`, 24 runs. The new column is good to about 5 points, except the rows with no model that aren't 0%, which are good to 11 to 19 points.*
 
-- **A good model still gains from extra names whose answers differ.** The average of several slightly different answers from a good model is a bit better than any one of them, and each name is paid for its part. This is the biggest hole left.
-- **An owner with no model can still win by luck while miners are weak.** Each name moves the reference by its own fixed amount, say 60 minutes later. Most fortnights none of them passes; in some, one is ahead day after day and takes the lot. Against made-up miners with real skill this wins about nothing. Requiring the lead to hold over days is what stopped one stormy day from being enough: before that, 20 new names a day took 56%. A storm that lasts three days still counts as three separate days, and there it takes 21%.
+- **A good model still gains from extra names whose answers differ.** The average of several slightly different answers from a good model is a bit better than any one of them, and each name is paid for its part. - **While miners are weak, a trivial correction can take most of the pay.** The luck test asks how steady a lead is, not how big. One name that says "the reference, plus 10 minutes" for cuts expected back soon is only a little ahead, but steadily, so it passes in every run where our example miner's bigger, bumpier lead does not. We picked those 10 minutes by trying them on the same cuts the simulation is made of, which flatters it: on the real 40 hours it doesn't pass even cut by cut (1.3, where 3 is needed). But anyone could search the public recording the same way. Against made-up miners with real skill it wins about nothing.
+- **An owner with no model can also win by luck.** Each name moves the reference by its own fixed amount, say 60 minutes later. Most fortnights none of them passes; in some, one is ahead day after day and takes the lot. The longer it runs, the more chances it gets: 17% over two weeks, 30% over four. Against made-up miners with real skill this too wins about nothing. Requiring the lead to hold over days is what stopped one stormy day from being enough: before that, 20 new names a day took 56%. A storm that lasts three days still counts as three separate days, and there it takes 21%.
 - **New names can pick their moment.** A name isn't marked down for rounds before it was first asked, or no newcomer could ever catch up. So an owner can keep adding names and keep the ones that happened to join at a good time. That gains a little in a storm (9% to 14%).
 - **Even with one name each, the best miner takes most of the pay.** Second place earns mostly by being the best on some days.
 - **These miners are made up,** and the 40 hours were calm. We tested the pay code, not a chain.
 
 So this rule isn't safe to pay real money with yet.
 
-**The price is a longer wait, and today it means nobody would be paid.** Nobody can be paid before their seventh day. With a round every hour, a made-up newcomer that removes 35% of the reference's miss usually passes on day 7, one that removes 15% on day 8, and one that removes 10% on day 16. Once a miner passes, its earlier rounds count too. Our own example miner is so little ahead that it would usually need more than four weeks. Until somebody passes, the subnet pays nobody.
+**The price is a longer wait, and today it means nobody would be paid.** Nobody can be paid before their seventh day. With a round every hour, a made-up newcomer that removes 35% of the reference's miss usually passes on day 7, one that removes 15% on day 8, and one that removes 10% on day 16. Once a miner passes, its earlier rounds count too. Our own example miner is so little ahead that about half the time it would need more than four weeks. Until somebody passes, the subnet pays nobody.
 
 **One person can probably still make a small Northern Powergrid fault count by ringing three times.** Three calls count in place of three confirmed customers, and the feed adds up repeat calls: we saw 4 calls about a cut with 2 customers. Counting confirmed customers only would close this, but it would drop 21 of the 46 settled cuts we recorded there with 3 or more customers listed. Today's rule drops 5.
 
@@ -194,7 +197,7 @@ Tests: `.venv/bin/python -m pytest -q` after `up` has made the environment. The 
 - No page or app. Everything is in the terminal.
 - No model that clearly beats the reference, and the evidence is thin: 40 hours over a quiet holiday. The test on unseen cuts comes next.
 - Miners are asked when a cut will end. The question about lasting beyond 3 and 6 hours is only in the test so far, not in the rounds.
-- Many names can still win pay, by differing from each other or, while miners are weak, by luck, and three calls from one person may still make a small fault count. Both are measured [above](#what-can-still-be-cheated). No round has been sealed under the new pay rule yet.
+- Many names can still win pay, by differing from each other or, while miners are weak, by luck. A single name with a trivial correction to the reference can too, and three calls from one person may still make a small fault count. Both are measured [above](#what-can-still-be-cheated). No round has been sealed under the new pay rule yet.
 - Some cuts go off again after more than an hour: eleven of the 237 we saw restored in the 40 hours, some more than once. We count the first end and treat the rest as a new outage. To the shop it may feel like one long cut.
 
 ## Data, credits and reuse

@@ -95,6 +95,16 @@ def test_what_is_left_a_fixed_shift_can_win_by_luck_while_miners_are_weak():
         assert attack.shares(both)["nobody"] < 0.05
 
 
+def test_what_is_left_one_constant_can_beat_a_weak_miner():
+    """A known hole, stated in the README. The luck test asks how steady a lead is, not how big, so a name with no model but
+    a small steady correction passes where our example miner doesn't. Against miners with real skill it wins nothing."""
+    assert share("nobody", "one constant", 1, runs=6)["nobody"] > 0.4
+    skilled, constant = attack.play(1, "second", "one name", 1), attack.play(1, "nobody", "one constant", 1)
+    both = [({**r, "miners": sorted({*r["miners"], *g["miners"]} - {"example"})}, {**a, **b}, o)
+            for (r, a, o), (g, b, _) in zip(skilled, constant)]
+    assert attack.shares(both)["nobody"] < 0.05
+
+
 def test_a_weak_owner_wins_little_with_many_names():
     for trick in ("nudged", "3 minutes apart"):
         for names in (5, 20):

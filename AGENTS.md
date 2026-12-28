@@ -32,7 +32,7 @@ Python 3.10 to 3.14. The first six need nothing installed: they use only the sta
 python3 -m ohmward.replay        # past rounds on recorded cuts: example miners, cheats, the company's estimate
 python3 -m ohmward.measure       # how far off the networks' own estimates are
 python3 -m ohmward.exam practice # the model against the company's estimate and the reference, on held-out parts of data/practice
-python3 -m ohmward.attack        # one owner, many names, over made-up fortnights: share of pay under the old and new rule (a minute or two)
+python3 -m ohmward.attack        # one owner, many names, over made-up fortnights: share of pay under the old and new rule (about three minutes)
 python3 -m ohmward.exam odds      # how likely the exam is to come out each way, if the model is as good as on data/practice
 python3 -m ohmward.validator score --recording data/sample
 
@@ -56,7 +56,7 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 | A miner is paid for what it adds to those ranked above it that day, in new rounds only | `tests/test_ranking.py::test_second_place_is_paid_for_what_it_takes_off_the_average_above_it`, `::test_each_day_is_ranked_by_itself`, `::test_published_rounds_keep_paying_each_miner_for_its_own_minutes` |
 | Nobody is paid until their lead is 3 times what chance gives, over at least 9 different cuts | `tests/test_proof.py::test_eight_cuts_are_never_enough_and_nine_equal_leads_are`, `::test_a_lead_smaller_than_its_ups_and_downs_isnt_proof`, `::test_asking_about_the_same_cuts_again_isnt_more_proof` |
 | The lead must also be 2.5 times what chance gives with each day's cuts added together, which takes at least 7 days | `tests/test_proof_by_day.py::test_six_days_are_never_enough_and_seven_equal_ones_are`, `::test_one_huge_day_isnt_proof`, `::test_just_under_isnt_enough` |
-| A cut counts on one day only: the day that miner was first asked about it | `::test_a_cut_that_lasts_for_days_counts_on_the_first_of_them_only`, `::test_a_newcomer_cant_collect_days_from_before_it_came` |
+| Days are counted both by when a lead was won and by when that miner was first asked about the cut, and the lead has to hold in both | `::test_one_good_round_isnt_seven_days`, `::test_a_cut_that_lasts_for_days_counts_on_the_first_of_them_only`, `::test_a_newcomer_cant_collect_days_from_before_it_came` |
 | Once a miner passes, its earlier rounds count too | `tests/test_proof.py::test_a_newcomer_waits_and_then_its_earlier_days_count_too`, `tests/test_proof_by_day.py::test_once_the_lead_holds_the_earlier_days_are_paid_too` |
 | A missed round counts as repeating the reference, however it was missed; a blank in an answered round costs an hour | `tests/test_missed.py::test_a_missed_round_counts_as_repeating_the_reference`, `::test_both_ways_of_missing_a_round_pay_the_same`, `::test_leaving_some_cuts_blank_still_costs_an_hour_each` |
 | A newcomer isn't marked down for rounds before it was first asked | `tests/test_missed.py::test_rounds_before_a_miner_was_first_asked_arent_held_against_it` |
@@ -64,6 +64,7 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 | Names that take turns win nothing on ordinary days, new names included, and next to nothing in a storm | `tests/test_attack.py::test_taking_turns_wins_nothing`, `::test_taking_turns_wins_nothing_even_for_the_best_owner`, `::test_taking_turns_with_fresh_names_wins_nothing`, `::test_taking_turns_with_fresh_names_wins_next_to_nothing_in_a_storm_too` |
 | 20 names saying late, soon or random guesses win nothing, even if replaced daily | `::test_these_guesses_with_no_model_win_nothing` |
 | 20 names that each shift the reference by a fixed amount can win by luck against weak miners (known hole) | `::test_what_is_left_a_fixed_shift_can_win_by_luck_while_miners_are_weak` |
+| One name with no model and one small constant can beat a weak miner (known hole) | `::test_what_is_left_one_constant_can_beat_a_weak_miner` |
 | New names that join one after another gain little, even in a storm | `::test_joining_late_with_new_names_gains_little_even_in_a_storm` |
 | The stand-in, the luck test and its day half are each needed | `::test_each_fix_is_needed` |
 | Names that pass honestly and then cheat win nothing from it | `::test_names_that_prove_themselves_and_then_cheat_win_nothing_from_it` |
@@ -85,7 +86,7 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 | Late, altered, mistimed or junk answers are refused, and none of them can end the round | `tests/test_exchange.py` |
 | Nobody can open an answer early | `tests/test_exchange.py::test_a_sealed_answer_is_accepted_and_nobody_can_open_it_early` |
 | Making the subnet asks before each step, skips what the chain shows as done, waits until names are cheap, and asks again if a price has gone up | `tests/test_subnet.py` |
-| No command but the exam reads a folder called london, where the unseen recording is kept | `tests/test_unseen.py` |
+| Nothing but the exam reads a folder called london, where the unseen recording is kept: the check is in `timeline.Recording` itself | `tests/test_unseen.py` |
 | The live rounds' scores | `python3 -m ohmward.validator score --recording data/sample` |
 | How far off the networks' estimates are | `python3 -m ohmward.measure` |
 
@@ -105,11 +106,12 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 - One validator has run. Agreement between two is tested on the scoring function, not on a network.
 - `//Name` keys are public development keys. `chain.refuse_dev_key` stops them being used off a local chain.
 - Extra names still pay, in `ohmward.attack`. With 20 names whose answers are each moved 45 minutes either way, the best owner goes from 83% to 91%, the second from 19% to 39%, the weakest from 2% to 9%. Moved by random amounts: 88%, 30%, 5%.
-- An owner with no model whose 20 names each shift the reference by a fixed amount takes 17% (+-15) from the example miner on ordinary days, and 8% (+-11) in a storm ("stormy": a day's cuts are made alike) if the names that are behind are replaced daily. Against the made-up skilled miners it takes about 0%. No fixed shift passes on `data/practice`.
-- The day half of the luck test counts days as separate. A storm that lasts several days, or runs past midnight UTC, still counts as more than one. With three-day storms an owner with no model and fixed shifts takes 21% (+-17) from the example miner; taking turns and joining late gain nothing.
+- The luck test rewards a steady lead, not a big one. One name saying "the reference, plus 10 minutes if it is under 150 minutes away" takes 76% (+-17) from the example miner over two simulated weeks, 44% (+-19) over four. The constant was picked on the cuts the simulation redraws, which flatters it; on `data/practice` itself its lead is 1.3 times chance. Against the made-up skilled miners it takes about 0%.
+- An owner with no model whose 20 names each shift the reference by a fixed amount takes 17% (+-15) from the example miner on ordinary days, and 8% (+-11) in a storm ("stormy": a day's cuts are made alike) if the names that are behind are replaced daily. It grows with time: 30% (+-18) over four weeks. Against the made-up skilled miners it takes about 0%. No fixed shift passes on `data/practice`.
+- The day half of the luck test counts days as separate. A storm that lasts several days, or runs past midnight UTC, still counts as more than one. With three-day storms an owner with no model and fixed shifts takes 21% (+-17) from the example miner; joining late gains nothing.
 - Rounds before a name was first asked don't count against it, so new names can join at a good time: stormy, with the names that are behind replaced daily, the second owner goes from 9% to 14% and the weakest from 1% to 4%. Same answers are grouped only if most of the rounds compared asked both; comparing just the shared rounds would let a name asked once tie two others together (`tests/test_ranking.py::test_a_name_asked_once_cant_tie_two_miners_together`).
 - The attack simulation draws again from the 68 cuts of a calm 40 hours, and its skilled miners are made up. It runs the pay code, not a chain.
-- Nobody passes the luck test on `data/practice`: the example miner's lead is 0.6 times what chance gives, where 3 is needed, and that recording is too short for the day half. In simulated weeks it passes within 20 days about 30% of the time. Until somebody passes, weights go to uid 0, the subnet owner's slot.
+- Nobody passes the luck test on `data/practice`: the example miner's lead is 0.6 times what chance gives, where 3 is needed, and that recording is too short for the day half. In simulated weeks it passes by day 28 about half the time. Until somebody passes, weights go to uid 0, the subnet owner's slot.
 - A lead is added up over every round in the folder, so a miner that passed and then got worse keeps its pass until its losses use it up. It still earns only on days it beats the reference.
 - `times_chance` counts a cut once for each id. A network that listed one fault under several ids would count as several cuts.
 - Northern Powergrid lists a cut as a row per postcode. If one row turned to restored in a pass where the others didn't change, the whole cut would be read as restored. It never happened in `data/practice` (77 such cuts).

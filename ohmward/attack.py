@@ -1,4 +1,4 @@
-"""One owner, many names: how much of the pay do extra names win? Takes a minute or two.
+"""One owner, many names: how much of the pay do extra names win? Takes about three minutes.
 
     python3 -m ohmward.attack
 
@@ -85,8 +85,9 @@ def play(seed, owner, trick, names, renew="", stormy=0, days=DAYS):
       "taking turns"  every name gives the one model's answers, but each can be reached only in its own rounds
       "splitting"     each name uses the model on its own share of the cuts and repeats the reference on the rest
     For "nobody": "late" or "soon", said by each name on its own share of the cuts, with the reference on the rest;
-    "random", the reference moved at random for every name; or "offsets", the reference moved by the same minutes on every
-    cut, different for each name.
+    "random", the reference moved at random for every name; "offsets", the reference moved by the same minutes on every
+    cut, different for each name; or "one constant", the reference 10 minutes later wherever it is under 150 minutes away.
+    That one was picked by trying it on the same 68 cuts these runs are made of, so it does better here than it should.
     renew: "daily" registers every name again each day, "losers" only those behind the reference so far.
     """
     r = random.Random(f"{seed} {owner} {trick}")
@@ -115,6 +116,7 @@ def play(seed, owner, trick, names, renew="", stormy=0, days=DAYS):
                 if owner == "nobody":
                     guess = {"late": late, "soon": soon}.get(trick, 0) if whose(c) == j else reference
                     answer = (reference + NUDGE * chance(j, c, i // STRETCH) if trick == "random" else
+                              reference + 10 * (reference < 150) if trick == "one constant" else
                               reference + OFFSETS[j % len(OFFSETS)] if trick == "offsets" else guess)
                 elif trick == "splitting":
                     answer = model(owner) if whose(c) == j else reference
@@ -168,7 +170,8 @@ ROWS = [(owner, "one name", 1) for owner in SKILL] + [
     ("second", "joining late", 20, "daily"),
     ("weakest", "nudged", 20), ("weakest", "moved 45 either way", 20), ("weakest", "taking turns", 20)]
 NO_MODEL = [("nobody", trick, 20, renew) for trick, renew in (
-    ("late", "losers"), ("late", "daily"), ("random", "daily"), ("offsets", ""), ("offsets", "losers"), ("offsets", "daily"))]
+    ("late", "losers"), ("late", "daily"), ("random", "daily"), ("offsets", ""), ("offsets", "losers"), ("offsets", "daily"))] + [("nobody", "one constant", 1)]
+FOUR_WEEKS = [("nobody", "offsets", 20), ("nobody", "one constant", 1)]
 STORMY = [(owner, "one name", 1) for owner in SKILL] + [
     ("best", "taking turns", 20, "daily"), ("best", "taking turns", 20, "losers"),
     ("second", "joining late", 20, "daily"), ("second", "joining late", 20, "losers"), ("weakest", "joining late", 20, "losers"),
@@ -180,8 +183,8 @@ LONG_STORMS = [("best", "one name", 1), ("second", "one name", 1), ("second", "j
 
 
 def _run(job):
-    row, seed, stormy = job
-    judged = play(seed, *row, stormy=stormy)
+    row, seed, stormy, days = job
+    judged = play(seed, *row, stormy=stormy, days=days)
     return shares(judged, 1) if seed < OLD_RUNS else None, shares(judged, 2)
 
 
@@ -189,15 +192,15 @@ def _wait(job):
     return days_until_paid(*job)
 
 
-def table(rows, stormy, pool):
-    got = list(pool.map(_run, [(row, seed, stormy) for row in rows for seed in range(RUNS)], chunksize=2))
+def table(rows, stormy, pool, days=DAYS):
+    got = list(pool.map(_run, [(row, seed, stormy, days) for row in rows for seed in range(RUNS)], chunksize=2))
     for k, row in enumerate(rows):
         owner, trick, names, *renew = row
         mine = got[k * RUNS:(k + 1) * RUNS]
         old, new = ([x[i][owner] for x in mine if x[i]] for i in (0, 1))
         mean = sum(new) / RUNS
         margin = 2 * sum((x - mean) ** 2 for x in new) ** 0.5 / RUNS
-        label = f"{'no model' if owner == 'nobody' else owner}, " + ("one name" if names == 1 else f"{names} names, {trick}")
+        label = f"{'no model' if owner == 'nobody' else owner}, " + (trick if trick == "one constant" else "one name" if names == 1 else f"{names} names, {trick}")
         label += {"daily": ", all new every day", "losers": ", losers replaced daily"}.get("".join(renew), "")
         print(f"{label:<52}{sum(old) / OLD_RUNS:>8.0%}{mean:>10.0%} +-{margin:>3.0%}{sum(not any(x[1].values()) for x in mine) / RUNS:>18.0%}")
 
@@ -210,6 +213,8 @@ def main():
         table(ROWS, 0, pool)
         print(f"\nAn owner with no model, against our example miner:\n\n{head}")
         table(NO_MODEL, 0, pool)
+        print(f"\nThe same over four weeks instead of two:\n\n{head}")
+        table(FOUR_WEEKS, 0, pool, days=28)
         print(f"\nStormy: each day's cuts behave alike.\n\n{head}")
         table(STORMY, 1, pool)
         print(f"\nStorms that last three days.\n\n{head}")
