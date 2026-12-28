@@ -17,6 +17,7 @@ Ohmward is a Bittensor subnet. Miners forecast when power cuts that are off now 
 | `ohmward/validator.py` | `open` a round, `score` rounds, set weights |
 | `ohmward/chain.py`, `ohmward/subnet.py`, `ohmward/localnet.py` | Chain calls; the steps that make a subnet and fill it; the same steps on a local chain |
 | `scripts/local.sh`, `scripts/testnet.sh` | Run a subnet on a local chain, or on testnet |
+| `scripts/hourly.sh` | Seals a round on testnet every hour, restarting miners that have died |
 | `ohmward/attack.py` | One owner under many names, simulated through the real pay code |
 | `ohmward/replay.py`, `ohmward/measure.py` | Replay recorded cuts through the pay rule; measure the networks' own estimates |
 | `data/sample/` | The first 15 hours of the recording, which the two live rounds are scored on. Made by `scripts/bundle.py` |
@@ -75,6 +76,7 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 | One phone call can't make a cut count at Northern Powergrid, in new rounds only | `::test_one_phone_call_cant_make_a_cut_count`, `::test_the_published_rounds_still_count_predicted_customers` |
 | An end stands once the power was back for an hour, in new rounds and the exam only | `tests/test_scoring.py::test_going_off_again_doesnt_erase_an_end_that_stood_for_an_hour`, `::test_the_published_rounds_still_let_a_reopened_cut_erase_its_end`, `tests/test_exam.py::test_a_cut_that_was_back_for_an_hour_ended_even_if_it_goes_off_again_before_the_question_closes` |
 | A recording gap is never read as a restoration | `tests/test_timeline.py`, the three `gap` tests |
+| Reading a recording one pass at a time gives the same cuts as reading it whole | `tests/test_timeline.py::test_reading_one_pass_at_a_time_gives_the_same_cuts_as_reading_everything`, `::test_a_pass_whose_rows_are_split_up_is_still_read_as_one_pass` |
 | A cut off on both sides of a gap was still off, in new rounds only | `tests/test_scoring.py::test_a_cut_off_on_both_sides_of_a_gap_was_still_off`, `::test_the_published_rounds_keep_the_rule_they_were_published_under` |
 | Repeating the company's estimate loses on the practice recording in three of four settings, and is 0.9 minutes ahead in the fourth | `tests/test_forecast.py::test_on_the_practice_recording_the_company_estimate_is_level_with_the_reference_at_best` |
 | The model is no better than the reference on the end time, and slightly better on long cuts | `python3 -m ohmward.exam practice` |
