@@ -127,10 +127,10 @@ def show(loaded, board):
     if not board["closed_rounds"]:
         print(f"nothing is paid until a round closes; the first closes at {loaded[0][0]['closes_at'][:16]} UTC")
     new = any(m["times_chance"] is not None for m in board["miners"].values())
-    print("  miner     minutes closer than the reference   share of pay" + (f"   lead / chance (needs {scoring.PROOF})" if new else ""))
+    print("  miner     minutes closer than the reference   share of pay" + (f"   lead / chance (needs {scoring.PROOF})   by day (needs {scoring.PROOF_BY_DAY})" if new else ""))
     for h, m in sorted(board["miners"].items(), key=lambda x: -x[1]["minutes_closer"]):
         same = f"   same answers as {', '.join(x[:8] for x in m['same_as'])}" if m["same_as"] else ""
-        lead = f"{m['times_chance']:>16.1f}" if m["times_chance"] is not None else " " * 16 * new
+        lead = f"{m['times_chance']:>16.1f}{m['times_chance_by_day']:>21.1f}" if m["times_chance"] is not None else " " * 37 * new
         print(f"  {h[:8]}  {m['minutes_closer']:>10.1f}   {m['share']:>28.1%}{lead}{same}")
 
 

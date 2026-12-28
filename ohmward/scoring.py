@@ -14,8 +14,10 @@ Rounds carry the number of the rules they were published under, and are always s
 1 (a round with no number) in six ways:
   * Pay is for what a miner adds to those ranked above it that day (`added`). Under rules 1 each was paid for its own
     minutes, whatever others had said, so one owner could be paid again for every slightly different name.
-  * A miner is paid only once its lead over the reference is PROOF times what chance would give (`times_chance`).
-    Otherwise an owner with no model could enter many guesses under many names and be paid for the lucky ones.
+  * A miner is paid only once its lead over the reference is PROOF times what chance would give, cut by cut, and
+    PROOF_BY_DAY times what chance would give, day by day (`proven`). Without the first, an owner with no model could
+    enter many guesses under many names and be paid for the lucky ones. Without the second, one lucky day would do: in a
+    storm the day's cuts all run long together, and a guess that suits one suits them all.
   * Once a miner has been asked, a round it misses counts as repeating the reference (`stand_in`). Otherwise names could
     take turns answering, and only those that met good rounds would be judged.
   * A cut seen off after the horizon outlasted it, even if we weren't recording at the horizon itself or never learned
@@ -36,6 +38,7 @@ SETTLING = QUIET + MAX_GAP
 MISSING = -60.0    # an unanswered cut costs this, so skipping a hard one never beats copying the reference
 SAME = 2.0         # minutes; typical difference below this and two miners count as one
 PROOF = 3          # a lead must be this many times what chance would give, which takes at least 9 different cuts
+PROOF_BY_DAY = 2.5  # and this many times with each day's cuts added together, which takes at least 7 days
 
 
 def _minutes(a, b):
@@ -202,20 +205,31 @@ def stand_in(pool, first):
 
 def times_chance(leads):
     """Rules 2: how many times bigger a miner's total lead is than chance would give. leads: {cut: minutes closer than the
-    reference, added up over every round that asked about it}.
+    reference, added up over every round that asked about it}, or the same for each day.
 
-    If each cut were as likely to go for the miner as against it, the total would typically be the root of the summed
-    squares. Rounds that ask about the same cut aren't separate luck, so they count as one. n cuts can't give more than
-    the root of n. Cuts are taken to be separate from each other, which isn't quite so in a storm.
+    If each cut (or day) were as likely to go for the miner as against it, the total would typically be the root of the
+    summed squares. Rounds that ask about the same cut aren't separate luck, so they count as one. n cuts can't give more
+    than the root of n.
     """
     chance = sum(x * x for x in leads.values()) ** 0.5
     return sum(leads.values()) / chance if chance else 0.0
 
 
-def added(mean, proven, teams, asked):
+def proven(by_cut, by_day):
+    """Rules 2: is this lead bigger than luck, both cut by cut and day by day? Both add up to the same total.
+
+    Cuts in one storm aren't separate luck, so days are tested too. A cut belongs to the day this miner was first asked
+    about it, however long it lasts: it can't count as two days, and a miner can't have more days than it has been here.
+    """
+    total = sum(by_cut.values())
+    return total > 0 and all(total ** 2 >= need ** 2 * sum(x * x for x in leads.values())
+                             for need, leads in ((PROOF, by_cut), (PROOF_BY_DAY, by_day)))
+
+
+def added(mean, passed, teams, asked):
     """Rules 2: {hotkey: minutes it took off the average answer of those ranked above it, over one day}.
 
-    Ranked by the day's average, best first. A miner is ranked only if it beat the reference that day and is in `proven`:
+    Ranked by the day's average, best first. A miner is ranked only if it beat the reference that day and is in `passed`:
     its lead over all the rounds being scored is bigger than luck. One that makes the average worse earns nothing and is
     left out of the average the next one is measured against. A group is ranked once, by its best member, and its useful
     members split what it earns. A blank costs MISSING, as in `gains`. Rounds from before a miner was first asked don't
@@ -224,7 +238,7 @@ def added(mean, proven, teams, asked):
     out = {h: 0.0 for group in teams for h in group}
     above = [[] for _ in asked]  # for each ask, the answers of those ranked so far
     order = lambda h: (-mean[h], h)
-    ranked = [sorted((h for h in group if mean[h] > 0 and h in proven), key=order) for group in teams]
+    ranked = [sorted((h for h in group if mean[h] > 0 and h in passed), key=order) for group in teams]
     for useful in sorted((g for g in ranked if g), key=lambda g: order(g[0])):
         parts, joins = [], []
         for i, (listed, said, reference, end, _) in enumerate(asked):
@@ -258,7 +272,8 @@ def pay(rounds, read):
 def scoreboard(judged):
     """judged: [(round, answers, outcomes)]. Rounds under rules 2 are paid day by day (UTC, by when answers locked).
 
-    `times_chance` is None for a miner that has only been in rounds under rules 1, which don't use it.
+    `times_chance` (cut by cut) and `times_chance_by_day` are None for a miner that has only been in rounds under
+    rules 1, which don't use them.
     """
     hotkeys = sorted({h for r, *_ in judged for h in r["miners"]})
     board = {"rounds": {}, "days": {}, "miners": {}}
@@ -273,18 +288,19 @@ def scoreboard(judged):
             first.setdefault(h, lock)
         if closed:
             pools.setdefault(lock.astimezone(dt.timezone.utc).date().isoformat() if new else "rules 1", []).append((round_, answers, o))
-    leads = {h: {} for h in first}
+    by_cut, by_day, day_of = ({h: {} for h in first} for _ in range(3))
     for day in pools:
         if day != "rules 1":
             pools[day] = stand_in(pools[day], first)
             for round_, answers, o in pools[day]:
                 g = board["rounds"][round_["id"]]["gains"] = gains(round_, answers, o)
-                for h, by_cut in g.items():
-                    for c, x in by_cut.items():
-                        leads[h][c] = leads[h].get(c, 0) + round(1000 * x)  # whole numbers, so every validator gets one answer
-    times = {h: times_chance(x) for h, x in leads.items()}
-    proven = {h for h, x in leads.items() if sum(x.values()) > 0
-              and sum(x.values()) ** 2 >= PROOF ** 2 * sum(y * y for y in x.values())}
+                for h, closer in g.items():
+                    for c, x in closer.items():
+                        whole = round(1000 * x)  # whole numbers, so every validator gets one answer
+                        by_cut[h][c] = by_cut[h].get(c, 0) + whole
+                        its_day = day_of[h].setdefault(c, day)
+                        by_day[h][its_day] = by_day[h].get(its_day, 0) + whole
+    passed = {h for h in first if proven(by_cut[h], by_day[h])}
     every = {h: [] for h in hotkeys}
     earned, same = {h: 0.0 for h in hotkeys}, {h: set() for h in hotkeys}
     for day, pool in sorted(pools.items()):
@@ -293,7 +309,7 @@ def scoreboard(judged):
         today = {h: [x for g in by_round for x in g.get(h, {}).values()] for h in listed}
         mean, asked = _average(today), asks(pool)
         teams = groups(listed, asked)
-        got = alone(mean, teams, len(asked)) if day == "rules 1" else added(mean, proven, teams, asked)
+        got = alone(mean, teams, len(asked)) if day == "rules 1" else added(mean, passed, teams, asked)
         board["days"][day] = {h: round(x, 3) for h, x in got.items()}
         for h, x in got.items():
             earned[h] += x
@@ -304,7 +320,8 @@ def scoreboard(judged):
     total = fsum(earned.values())
     for h, x in _average(every).items():
         board["miners"][h] = {"minutes_closer": round(x, 3), "same_as": sorted(same[h]),
-                              "times_chance": round(times[h], 2) if h in times else None,
+                              "times_chance": round(times_chance(by_cut[h]), 2) if h in first else None,
+                              "times_chance_by_day": round(times_chance(by_day[h]), 2) if h in first else None,
                               "share": round(earned[h] / total, 6) if total else 0.0}
     statuses = [o["status"] for r in board["rounds"].values() for o in r["outcomes"].values()]
     board["counts"] = {s: statuses.count(s) for s in ("ended", "outlasted", "open", "void")}

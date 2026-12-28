@@ -33,13 +33,22 @@ def test_these_guesses_with_no_model_win_nothing(trick, renew):
 
 
 def test_each_fix_is_needed(monkeypatch):
-    """Without the luck test, guesses under fresh names win. Without the stand-in, names that take turns win."""
+    """Without the luck test, guesses under fresh names win. Without the stand-in, names that take turns win. Without the
+    half of the luck test that counts days, one stormy day makes a guess look like skill, or a late joiner look best."""
     lucky = [attack.play(seed, "nobody", "late", 20, "daily") for seed in range(3)]
     turns = [attack.play(seed, "second", "taking turns", 20) for seed in range(3)]
     with monkeypatch.context() as m:
         m.setattr(scoring, "PROOF", 0)
+        m.setattr(scoring, "PROOF_BY_DAY", 0)
         assert sum(attack.shares(j)["nobody"] for j in lucky) / 3 > 0.3
         assert sum(attack.shares(j)["second"] for j in turns) / 3 < 0.01
+    storm = [attack.play(seed, "nobody", "offsets", 20, "daily", stormy=1) for seed in range(3)]
+    joined = [attack.play(seed, "second", "joining late", 20, "daily", stormy=1) for seed in range(3)]
+    with monkeypatch.context() as m:
+        m.setattr(scoring, "PROOF_BY_DAY", 0)
+        assert sum(attack.shares(j)["nobody"] for j in storm) / 3 > 0.2
+        assert sum(attack.shares(j)["second"] for j in joined) / 3 > 0.25
+    assert sum(attack.shares(j)["nobody"] for j in storm) == sum(attack.shares(j)["second"] for j in joined) == 0
     monkeypatch.setattr(scoring, "stand_in", lambda pool, first: pool)
     assert sum(attack.shares(j)["second"] for j in turns) / 3 > 0.3
     assert sum(attack.shares(j)["nobody"] for j in lucky) / 3 < 0.01
@@ -62,30 +71,28 @@ def test_what_is_left_nudged_names_still_gain():
     assert one + 0.03 < many < 0.45
 
 
-def test_what_is_left_in_a_storm_fresh_names_that_take_turns_get_a_little():
-    """Also stated in the README: when a day's cuts behave alike they aren't separate luck. It pays far less than being honest."""
-    one, many = (share("best", trick, n, renew, stormy=True, runs=6)["best"]
-                 for trick, n, renew in (("one name", 1, ""), ("taking turns", 20, "daily")))
-    assert 0.02 < many < 0.3 < 0.7 < one
+@pytest.mark.parametrize("renew", ["losers", "daily"])
+def test_taking_turns_with_fresh_names_wins_next_to_nothing_in_a_storm_too(renew):
+    assert share("best", "taking turns", 20, renew, stormy=1, runs=4)["best"] < 0.05
 
 
-def test_what_is_left_no_model_can_win_in_a_storm_while_miners_are_weak():
-    """A known hole: names that each move the reference by their own fixed amount. When a day's cuts all go one way, one of
-    them wins on nearly all. Against miners with real skill it wins nothing."""
-    assert share("nobody", "offsets", 20, "daily", stormy=True, runs=6)["nobody"] > 0.3
-    skilled = [attack.play(seed, "second", "one name", 1, stormy=True, days=5) for seed in range(3)]
-    guesses = [attack.play(seed, "nobody", "offsets", 20, "daily", stormy=True, days=5) for seed in range(3)]
-    for real, guessed in zip(skilled, guesses):
+def test_joining_late_with_new_names_gains_little_even_in_a_storm():
+    """New names every day never reach seven days. Keeping the names that are ahead and replacing the rest does a little better."""
+    one, daily, losers = (share("second", trick, n, renew, stormy=1, runs=6)["second"] for trick, n, renew in
+                          (("one name", 1, ""), ("joining late", 20, "daily"), ("joining late", 20, "losers")))
+    assert daily == 0 and losers < one + 0.12
+
+
+def test_what_is_left_a_fixed_shift_can_win_by_luck_while_miners_are_weak():
+    """A known hole, stated in the README: names that each move the reference by their own fixed amount. Over some fortnights
+    one of them is ahead day after day. Against miners with real skill it wins nothing."""
+    runs = [attack.shares(attack.play(seed, "nobody", "offsets", 20))["nobody"] for seed in range(12)]
+    assert 0 < sum(runs) / 12 < 0.5
+    for seed in range(3):
+        skilled, guesses = attack.play(seed, "second", "one name", 1), attack.play(seed, "nobody", "offsets", 20)
         both = [({**r, "miners": sorted({*r["miners"], *g["miners"]} - {"example"})}, {**a, **b}, o)
-                for (r, a, o), (g, b, _) in zip(real, guessed)]
+                for (r, a, o), (g, b, _) in zip(skilled, guesses)]
         assert attack.shares(both)["nobody"] < 0.05
-
-
-def test_what_is_left_fresh_names_that_join_late_gain_in_a_storm():
-    """A known hole: rounds from before a name was first asked don't count against it, so one of many may join at a good time."""
-    one, many = (share("second", trick, n, renew, stormy=True, runs=6)["second"]
-                 for trick, n, renew in (("one name", 1, ""), ("joining late", 20, "daily")))
-    assert one < 0.25 < many
 
 
 def test_a_weak_owner_wins_little_with_many_names():
@@ -104,9 +111,22 @@ def test_names_that_take_turns_give_the_answers_one_name_would():
     assert len(seen) == 5
 
 
-def test_a_strong_newcomer_waits_less_than_a_day_and_a_weak_one_much_longer():
-    typical = {m: sorted(attack.rounds_until_paid(m, seed) or 10 ** 6 for seed in range(30))[15] for m in (0.35, 0.25, 0.10)}
-    assert typical[0.35] <= typical[0.25] < 24 and typical[0.10] > 100
+def test_a_strong_newcomer_waits_a_week_and_a_weak_one_much_longer():
+    typical = {m: sorted(attack.days_until_paid(m, seed) or 99 for seed in range(30))[15] for m in (0.35, 0.25, 0.10)}
+    assert typical[0.35] == typical[0.25] == 7 and typical[0.10] > 10
+
+
+@pytest.mark.parametrize("lasts", [1, 3])
+def test_all_the_cuts_of_one_storm_come_from_one_stretch_of_the_recording(lasts):
+    stretches = {}  # the five-hour stretches a cut with these times could have come from
+    for asks in attack.real_cuts():
+        for ask in asks:
+            stretches.setdefault(tuple(ask[1:]), set()).add(asks[0][0] // attack.STRETCH)
+    storms = {}
+    for day, _, _, cuts in attack.fortnight(random.Random(2), lasts, days=12):
+        storms.setdefault(day // lasts, []).extend(stretches[tuple(c[1:])] for c in cuts)
+    shared = [set.intersection(*x) for x in storms.values()]
+    assert all(shared) and len(set(map(frozenset, shared))) > 1
 
 
 def test_a_made_up_day_uses_real_cuts():

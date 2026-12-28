@@ -38,7 +38,7 @@ def board(feed, answers):
 
 def test_matching_the_reference_earns_nothing(day):
     m = board(day, {"echo": everywhere(200), "good": {"A": at(110), "B": at(390), "C": at(700)}})["miners"]
-    assert m["echo"] == {"minutes_closer": 0.0, "same_as": [], "times_chance": 0.0, "share": 0.0}
+    assert m["echo"] == {"minutes_closer": 0.0, "same_as": [], "times_chance": 0.0, "times_chance_by_day": 0.0, "share": 0.0}
     assert m["good"]["share"] == 1.0
 
 

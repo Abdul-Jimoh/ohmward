@@ -1,19 +1,14 @@
-"""Rules 2: nobody is paid until their lead is bigger than luck."""
+"""Rules 2: nobody is paid until their lead is bigger than luck, cut by cut. Day by day is in test_proof_by_day.py."""
 import pytest
-from conftest import judged
+from conftest import judged, separate
 
 from ohmward import scoring
+
+pytestmark = pytest.mark.usefixtures("cuts_only")
 
 
 def miners(*rounds):
     return scoring.scoreboard(list(rounds))["miners"]
-
-
-def separate(round_, name):
-    """The same round about different cuts, named after it."""
-    r, answers, outcome = round_
-    new = lambda by_cut: {f"{name}-{c}": x for c, x in by_cut.items()}
-    return {**r, "cuts": new(r["cuts"])}, {h: new(a) for h, a in answers.items()}, new(outcome)
 
 
 def test_eight_cuts_are_never_enough_and_nine_equal_leads_are():

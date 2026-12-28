@@ -4,7 +4,8 @@
 
 Each run is two weeks of hourly rounds. The cuts, the reference forecasts and how the cuts ended are real, from
 data/practice; that recording is 40 hours long, so each day is made by drawing its cuts again at random, with repeats.
-A "stormy" fortnight draws each day from one five-hour stretch only, so that the day's cuts behave alike.
+A "stormy" fortnight draws each day from one five-hour stretch only, so that the day's cuts behave alike. In the last
+table a storm lasts three days, so that three days' cuts do.
 
 The miners are made up: three owners whose models remove 35%, 30% and 25% of the reference's miss and then make errors of
 their own. One of them enters under many names. In the last rows an owner with no model at all plays against our real
@@ -54,23 +55,26 @@ def real_cuts():
     return [cuts[c] for c in sorted(cuts)]
 
 
-def fortnight(r, stormy=False, days=DAYS):
-    """[(day, round in the day, lock, [(cut, reference, end, late, soon, example)])], drawn with r."""
+def fortnight(r, stormy=0, days=DAYS):
+    """[(day, round in the day, lock, [(cut, reference, end, late, soon, example)])], drawn with r.
+    stormy: how many days each storm lasts, 0 for ordinary days."""
     real = real_cuts()
     stretches = {}
     for asks in real:
         stretches.setdefault(asks[0][0] // STRETCH, []).append(asks)
     out = []
     for day in range(days):
+        if stormy and day % stormy == 0:
+            storm = stretches[r.choice(sorted(stretches))]
         rounds = {}
-        for n, asks in enumerate(r.choices(stretches[r.choice(sorted(stretches))] if stormy else real, k=len(real))):
+        for n, asks in enumerate(r.choices(storm if stormy else real, k=len(real))):
             for i, *times in asks:
                 rounds.setdefault(i, []).append((f"{day}-{n}", *times))
         out += [(day, i, START + dt.timedelta(days=day) + i * APART, rounds[i]) for i in sorted(rounds)]
     return out
 
 
-def play(seed, owner, trick, names, renew="", stormy=False, days=DAYS):
+def play(seed, owner, trick, names, renew="", stormy=0, days=DAYS):
     """[(round, answers, outcomes)] with everyone answering, and `owner` doing so under this many names.
 
     owner: one of SKILL, or "nobody", who has no model and plays against our example miner.
@@ -135,24 +139,26 @@ def shares(judged, rules=2):
     return out
 
 
-def average(owner, trick, names, renew="", stormy=False, runs=RUNS, rules=2):
+def average(owner, trick, names, renew="", stormy=0, runs=RUNS, rules=2):
     """{owner: share of pay}, averaged over the runs."""
     got = [shares(play(seed, owner, trick, names, renew, stormy), rules) for seed in range(runs)]
     return {o: sum(x[o] for x in got) / runs for o in got[0]}
 
 
-def rounds_until_paid(model, seed, days=28):
-    """How many rounds a newcomer has to answer before its lead passes the luck test, or None within these days.
+def days_until_paid(model, seed, days=28):
+    """On which day a newcomer that answers every round first passes the luck test, or None within these days.
     model: the share of the reference's miss it removes, or "example" for our example miner."""
     r = random.Random(f"{seed} {model}")
     chance = functools.cache(lambda *what_and_when: r.gauss(0, 1))
-    leads = {}
-    for n, (_, i, _, cuts) in enumerate(fortnight(random.Random(seed), days=days), 1):
+    by_cut, by_day = {}, {}
+    for day, i, _, cuts in fortnight(random.Random(seed), days=days):
         for c, reference, end, _, _, example in cuts:
             answer = example if model == "example" else reference + (end - reference) * model + OWN_ERROR * chance(c, i // STRETCH)
-            leads[c] = leads.get(c, 0) + abs(reference - end) - abs(capped(answer) - end)
-        if scoring.times_chance(leads) >= scoring.PROOF:
-            return n
+            closer = abs(reference - end) - abs(capped(answer) - end)
+            by_cut[c] = by_cut.get(c, 0) + closer
+            by_day[day] = by_day.get(day, 0) + closer
+        if scoring.proven(by_cut, by_day):
+            return day + 1
     return None
 
 
@@ -164,8 +170,13 @@ ROWS = [(owner, "one name", 1) for owner in SKILL] + [
 NO_MODEL = [("nobody", trick, 20, renew) for trick, renew in (
     ("late", "losers"), ("late", "daily"), ("random", "daily"), ("offsets", ""), ("offsets", "losers"), ("offsets", "daily"))]
 STORMY = [(owner, "one name", 1) for owner in SKILL] + [
-    ("best", "taking turns", 20, "daily"), ("second", "joining late", 20, "daily"), ("weakest", "joining late", 20, "daily"),
+    ("best", "taking turns", 20, "daily"), ("best", "taking turns", 20, "losers"),
+    ("second", "joining late", 20, "daily"), ("second", "joining late", 20, "losers"), ("weakest", "joining late", 20, "losers"),
+    ("second", "moved 45 either way", 20),
     ("nobody", "late", 20, "daily"), ("nobody", "offsets", 20, "losers"), ("nobody", "offsets", 20, "daily")]
+
+LONG_STORMS = [("best", "one name", 1), ("second", "one name", 1), ("second", "joining late", 20, "losers"),
+               ("nobody", "offsets", 20), ("nobody", "offsets", 20, "losers")]
 
 
 def _run(job):
@@ -175,7 +186,7 @@ def _run(job):
 
 
 def _wait(job):
-    return rounds_until_paid(*job)
+    return days_until_paid(*job)
 
 
 def table(rows, stormy, pool):
@@ -196,17 +207,19 @@ def main():
     head = f"{'':<52}{'rules 1':>8}{'rules 2':>10}{'nobody is paid':>24}"
     with ProcessPoolExecutor(max(1, (os.cpu_count() or 2) - 1)) as pool:
         print(f"One owner's share of the pay, average of {RUNS} made-up fortnights. Three owners with a model:\n\n{head}")
-        table(ROWS, False, pool)
+        table(ROWS, 0, pool)
         print(f"\nAn owner with no model, against our example miner:\n\n{head}")
-        table(NO_MODEL, False, pool)
+        table(NO_MODEL, 0, pool)
         print(f"\nStormy: each day's cuts behave alike.\n\n{head}")
-        table(STORMY, True, pool)
-        print("\nRounds a newcomer answers before it can be paid, with a round every hour (100 newcomers each):\n")
+        table(STORMY, 1, pool)
+        print(f"\nStorms that last three days.\n\n{head}")
+        table(LONG_STORMS, 3, pool)
+        print("\nThe day a newcomer that answers every hourly round can first be paid (100 newcomers each):\n")
         for model in (0.35, 0.25, 0.15, 0.10, "example"):
             waits = sorted(w or sys.maxsize for w in pool.map(_wait, [(model, seed) for seed in range(100)], chunksize=5))
-            shown = lambda w: "over four weeks" if w == sys.maxsize else str(w)
+            shown = lambda w: "29 or later" if w == sys.maxsize else str(w)
             label = "our example miner" if model == "example" else f"removes {model:.0%} of the reference's miss"
-            print(f"{label:<42}half of them by {shown(waits[49]):>4}, nine in ten by {shown(waits[89])}")
+            print(f"{label:<42}half of them by day {shown(waits[49])}, nine in ten by day {shown(waits[89])}")
 
 
 if __name__ == "__main__":

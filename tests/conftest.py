@@ -68,3 +68,17 @@ def judged(ends, day=1, hour=0, reference=200, rules=2, **said):
 def any_lead_counts(monkeypatch):
     """Turns the luck test off, for rounds too small to pass it."""
     monkeypatch.setattr(scoring, "PROOF", 0)
+    monkeypatch.setattr(scoring, "PROOF_BY_DAY", 0)
+
+
+@pytest.fixture
+def cuts_only(monkeypatch):
+    """Turns off the half of the luck test that needs seven days, to look at the half that counts cuts."""
+    monkeypatch.setattr(scoring, "PROOF_BY_DAY", 0)
+
+
+def separate(round_, name):
+    """The same round about different cuts, named after it."""
+    r, answers, outcome = round_
+    new = lambda by_cut: {f"{name}-{c}": x for c, x in by_cut.items()}
+    return {**r, "cuts": new(r["cuts"])}, {h: new(a) for h, a in answers.items()}, new(outcome)
