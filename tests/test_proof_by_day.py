@@ -67,6 +67,22 @@ def test_one_good_round_isnt_seven_days(before):
     assert m["times_chance"] > scoring.PROOF and m["times_chance_by_day"] == 1.0 and m["share"] == 0
 
 
+@pytest.mark.parametrize("newcomer", [False, True])
+def test_the_same_cuts_a_few_at_a_time_arent_new_luck_every_day(newcomer):
+    """21 cuts that stay off for two weeks. A name wins on three of them a day for a week and repeats the reference on the
+    rest. It was first asked about them all on one day: either it repeated the reference that day, or it had just come and
+    others had been asked about three of them on each day of the week before."""
+    ids = [f"C{n}" for n in range(21)]
+    rounds = []
+    for d in range(1, 15):
+        asked = ids if d > 7 or not newcomer else ids[:3 * d]
+        says = [480 if d > 7 and n // 3 == d - 8 else 200 for n in range(len(asked))]
+        here = {"other": [200] * len(asked), **({"few": says} if d > 7 or not newcomer else {})}
+        rounds.append(judged([480] * len(asked), day=d, **here))
+    m = miners(rounds)["few"]
+    assert m["times_chance"] > scoring.PROOF and m["times_chance_by_day"] == 1.0 and m["share"] == 0
+
+
 def test_a_newcomer_cant_collect_days_from_before_it_came():
     """Cuts others were first asked about on seven different days, and all still off on the eighth, when the newcomer joins."""
     old = week([50] * 7, name="old")
