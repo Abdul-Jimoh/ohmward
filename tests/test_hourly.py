@@ -16,7 +16,10 @@ case $1 in
 miners)
   xargs kill < $RUN/pids 2>/dev/null
   : > $RUN/pids
-  for i in 1 2 3; do nohup {python} -c 'import time; time.sleep(60)' ohmward.miner > /dev/null 2>&1 & echo $! >> $RUN/pids; done
+  for i in a b c; do
+    nohup {python} -c "$(cat miner.py)" ohmward.miner > /dev/null 2>&1 & echo $! >> $RUN/pids
+    echo "simple miner $i on port 1" > $RUN/$i.log
+  done
   echo x >> starts ;;
 round)
   echo x >> tries
@@ -37,6 +40,7 @@ def testnet(tmp_path):
     script = tmp_path / "scripts" / "testnet.sh"
     script.write_text(STAND_IN.replace("{python}", sys.executable))
     script.chmod(0o755)
+    (tmp_path / "miner.py").write_text("import time; time.sleep(60)")
     h = hourly.Hourly(tmp_path)
 
     def hour(mood):
@@ -66,6 +70,32 @@ def test_miners_that_are_alive_but_dont_answer_are_started_again(testnet):
     assert "sealed by 2 of 3" in testnet.go(ONE_SILENT)
     testnet.go(ALL)
     assert testnet.starts() == 2
+
+
+def test_other_peoples_miners_dont_hide_that_ours_is_silent(testnet):
+    crowd = ONE_SILENT[:-1] + ', "stranger": {"sealed": "x"}}'
+    assert "sealed by 3 of 4" in testnet.go(crowd)
+    testnet.go(ALL[:-1] + ', "stranger": {"sealed": null}}')  # and a silent stranger is no reason to restart ours
+    testnet.go(ALL)
+    assert testnet.starts() == 2
+
+
+def test_a_miner_that_ignores_being_stopped_doesnt_stay_behind(testnet):
+    (testnet.root / "miner.py").write_text("import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)")
+    testnet.go(ONE_SILENT)
+    time.sleep(0.5)  # long enough for them to start ignoring it
+    old = testnet.miners()
+    testnet.go(ALL)
+    alive = subprocess.run(["ps", "-o", "pid=", "-p", ",".join(old)], capture_output=True, text=True).stdout.split()
+    assert len(old) == 3 and not alive and len(testnet.miners()) == 3
+
+
+def test_a_log_that_cant_be_written_doesnt_stop_the_rounds(testnet):
+    testnet.go(ALL)
+    before = testnet.rounds()
+    (testnet.run / "rounds.log").chmod(0o444)
+    testnet.hour()
+    assert len(testnet.rounds()) == len(before) + 1
 
 
 def test_a_round_that_hangs_is_given_up_and_the_next_one_runs(testnet, monkeypatch):

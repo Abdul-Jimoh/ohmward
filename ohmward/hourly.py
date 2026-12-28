@@ -5,13 +5,15 @@
 Needs `scripts/testnet.sh make` to be done and the recorder running (python3 recorder/record.py). What happens is written
 to data/local/testnet/rounds.log. Before each round, miners that have died are started again, and so are miners that didn't
 all answer the last one. A round that hangs is given up after ROUND_LIMIT, so it can't stop the ones after it.
-It keeps a Mac from falling asleep by itself. Closing the lid still stops it, and those rounds are missed.
+It keeps a Mac from falling asleep by itself. Closing the lid still stops it, and those rounds are missed. Closing the
+terminal ends it, unless it was started with nohup.
 """
 import datetime as dt
 import fcntl
 import json
 import os
 import pathlib
+import re
 import shutil
 import signal
 import subprocess
@@ -32,13 +34,22 @@ class Hourly:
 
     def say(self, text):
         line = f"{dt.datetime.now(dt.timezone.utc):%Y-%m-%d %H:%M:%S} UTC  {text}"
-        print(line, flush=True)
-        with open(self.run / "rounds.log", "a") as f:
-            f.write(line + "\n")
+        try:
+            print(line, flush=True)
+            with self.log() as f:
+                f.write(line + "\n")
+        except OSError:
+            pass  # nowhere left to say it, which is no reason to stop
+
+    def log(self):
+        try:
+            return open(self.run / "rounds.log", "a")
+        except OSError:  # a round matters more than its log
+            return open(os.devnull, "a")
 
     def testnet(self, what, limit):
         """Runs scripts/testnet.sh, output to the log. In its own session, so that Ctrl-C here doesn't reach the miners."""
-        with open(self.run / "rounds.log", "a") as log:
+        with self.log() as log:
             p = subprocess.Popen(["scripts/testnet.sh", what], cwd=self.root, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                                  start_new_session=True)
         try:
@@ -61,20 +72,32 @@ class Hourly:
         return [i for i in ids if "ohmward.miner" in command(i)]
 
     def start_miners(self):
-        # testnet.sh stops every id in this file before it starts new ones, so only our own may be left in it
-        (self.run / "pids").write_text("".join(i + "\n" for i in self.miners()))
-        self.say("starting the miners")
+        old = self.miners()
+        for how, wait in ((signal.SIGTERM, 5), (signal.SIGKILL, 1)):  # one stuck on a call to the chain ignores the first
+            for i in self.miners():
+                os.kill(int(i), how)
+            until = time.time() + wait
+            while self.miners() and time.time() < until:
+                time.sleep(0.1)
+        # testnet.sh stops every id in this file before it starts new ones, and by now none of them is ours
+        (self.run / "pids").write_text("")
+        self.say(f"starting the miners ({len(old)} of {MINERS} were running)")
         if not self.testnet("miners", START_LIMIT):
             self.say("the miners didn't all start")
 
+    def ours(self):
+        """Our miners' addresses, which each prints when it starts."""
+        text = "".join(f.read_text(errors="replace") for f in self.run.glob("*.log") if f.name != "rounds.log")
+        return set(re.findall(r"miner (\w+) on port", text))
+
     def sealed(self, before):
-        """(answers sealed, miners asked) in the round made since `before`, or None if there is none."""
+        """{miner: did it seal an answer?} for the round made since `before`, or None if there is none."""
         new = sorted(self.rounds() - before)
         try:
             answers = json.loads((new[-1] / "sealed.json").read_text())
         except (IndexError, FileNotFoundError, ValueError):
             return None
-        return sum(bool(a["sealed"]) for a in answers.values()), len(answers)
+        return {h: bool(a["sealed"]) for h, a in answers.items()}
 
     def rounds(self):
         folder = self.root / "data" / "testnet" / "rounds"
@@ -89,8 +112,9 @@ class Hourly:
         if not finished or got is None:
             self.say("NO ROUND this hour; the reason is above in rounds.log")
         else:
-            self.say(f"round sealed by {got[0]} of {got[1]} miners")
-        self.restart = finished and (got is None or got[0] < MINERS)
+            self.say(f"round sealed by {sum(got.values())} of {len(got)} miners")
+        # other people's miners are theirs to look after
+        self.restart = finished and (got is None or not all(got.get(h) for h in self.ours()) or sum(got.values()) < MINERS)
 
 
 def main():
