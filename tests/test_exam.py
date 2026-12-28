@@ -170,7 +170,7 @@ def test_too_few_cuts_opens_nothing(monkeypatch, capsys):
 
 def test_nothing_recorded_after_the_last_day_is_read(monkeypatch, capsys):
     read = []
-    monkeypatch.setattr(exam, "Recording", lambda folder, until=None: read.append((folder, until)) or Recording(folder, until))
+    monkeypatch.setattr(exam, "Recording", lambda folder, until=None, unseen=False: read.append((folder, until)) or Recording(folder, until))
     with pytest.raises(SystemExit):
         open_exam(monkeypatch, 9999, 5, 5)
     assert read[-1][1] == exam.LAST_MOMENT == dt.datetime(2027, 1, 6, tzinfo=exam.UTC)

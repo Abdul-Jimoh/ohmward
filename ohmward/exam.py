@@ -269,7 +269,7 @@ def main():
         return
     if not a.recording:
         ap.error("say which recording")
-    unseen = Recording(a.recording, until=LAST_MOMENT)
+    unseen = Recording(a.recording, until=LAST_MOMENT, unseen=True)
     have = counts(unseen, UNSEEN_FROM)
     for name, n in have.items():
         print(f"{name:<14}{n:>5} of {NEEDED[name]} needed")

@@ -12,20 +12,10 @@ import pathlib
 import re
 
 from . import forecast, scoring
-from .timeline import UTC, Recording
+from .timeline import UTC, Recording, refuse_unseen
 
 # The one way to write a time in an answer. Python versions differ in what else they read, and validators must agree.
 TIME = re.compile(r"\d{4}-\d\d-\d\dT([01]\d|2[0-3]):\d\d:\d\d(\.\d{6})?\+00:00", re.ASCII)
-
-
-def refuse_unseen(recording):
-    """The recording the exam is on (data/local/london) is for `exam` alone: until it is opened, nobody looks at how its
-    cuts ended. Stops any folder called london, or a link to one."""
-    typed, here = pathlib.Path(recording), pathlib.Path.cwd().resolve()
-    real = typed.resolve()
-    parts = typed.parts + (real.relative_to(here) if real.is_relative_to(here) else real).parts
-    if "london" in (p.lower() for p in parts):
-        raise SystemExit(f"{recording} is the unseen recording. Only the exam may read it")
 
 
 def iso(t):

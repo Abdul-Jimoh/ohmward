@@ -131,6 +131,18 @@ def _lines(path):
                 continue  # a line cut short by a crash
 
 
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def refuse_unseen(recording):
+    """The recording the exam is on (data/local/london) is for `exam` alone: until it is opened, nobody looks at how its
+    cuts ended. Stops any folder called london, or a link to one."""
+    typed, real = pathlib.Path(recording), pathlib.Path(recording).resolve()
+    parts = (*typed.parts, *(real.relative_to(ROOT) if real.is_relative_to(ROOT) else real).parts)
+    if "london" in (p.lower() for p in parts):
+        raise SystemExit(f"{recording} is the unseen recording. Only the exam may read it")
+
+
 class _SplitPass(Exception):
     """Rows seen at one moment aren't next to each other in the files. The recorder never writes them like that."""
 
@@ -154,9 +166,12 @@ def _all_at_once(rows):
 
 
 class Recording:
-    """Everything the recorder saw up to `until`. Nothing later is read, so a replay can't peek."""
+    """Everything the recorder saw up to `until`. Nothing later is read, so a replay can't peek.
+    unseen: only the exam sets this, to read the recording that `refuse_unseen` keeps from everything else."""
 
-    def __init__(self, folder, until=None):
+    def __init__(self, folder, until=None, unseen=False):
+        if not unseen:
+            refuse_unseen(folder)
         folder = pathlib.Path(folder)
         self.until = until
         self.passes = {n: [] for n in READERS}
