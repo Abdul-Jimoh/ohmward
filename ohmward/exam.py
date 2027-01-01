@@ -91,7 +91,7 @@ def settle(recording, cut, ask, limit):
     return (False if end.back <= limit or (said and said <= limit) else None), None
 
 
-def asks(recording, since=None):
+def asks(recording, since=None, lines=LIMITS):
     """[(cut, moment, end or None, {limit: lasted beyond it or None})]. The end is capped as in the pay rule."""
     out = []
     for cut in recording.cuts.values():
@@ -103,7 +103,7 @@ def asks(recording, since=None):
             if cut.at(moment).state == OPEN and not (o.status == "settled" and o.ended <= moment):
                 _, end = settle(recording, cut, moment, moment + scoring.HORIZON)
                 beyond = {}
-                for h in LIMITS:
+                for h in lines:
                     limit = cut.started + dt.timedelta(hours=h)
                     beyond[h] = settle(recording, cut, moment, limit)[0] if moment < limit else None
                 out.append((cut, moment, end, beyond))
