@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# A whole subnet on this machine: local chain, subnet, three miners, and one sealed round on power cuts that are off now.
-#   scripts/local.sh up      start the chain, make the subnet, start the miners
-#   scripts/local.sh round   publish the open cuts and collect sealed answers
-#   scripts/local.sh score   score every closed round and set weights
-#   scripts/local.sh pause   stop the miners and the chain but keep the chain's blocks; "up" carries on
-#                            (short breaks only: after hours it is far behind drand and can't reveal weights. Use down, then up)
-#   scripts/local.sh down    stop the miners and the chain this script started
-# The chain's memory grows as it runs: with 3 GB it was killed after 34 minutes, so pause it between rounds.
-# Needs Docker (3 GB of memory) and python3 3.10 to 3.14. "round" also needs the recorder running: python3 recorder/record.py
+# A whole subnet on this machine: local chain, subnet, a validator that runs by itself, and three miners.
+#   scripts/local.sh up      start everything. The first round opens within three minutes
+#   scripts/local.sh second  add a second validator, which checks the first one's rounds
+#   scripts/local.sh log     what the validator and the miners are doing (Ctrl-C stops looking, not them)
+#   scripts/local.sh pause   stop it all but keep the chain's blocks; "up" carries on
+#                            (short breaks only: after hours the chain is far behind drand and can't reveal weights. Use down, then up)
+#   scripts/local.sh down    stop it all
+# The chain's memory grows as it runs: with 3 GB it was killed after 34 minutes. A round takes about 7 hours to close, so this
+# shows the rounds being made and sealed, not paid.
+# Needs Docker (3 GB of memory) and python3 3.10 to 3.14. Starts recorder/record.py if it isn't running.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 IMAGE=ghcr.io/raofoundation/subtensor-localnet:v602
@@ -19,14 +20,16 @@ export BT_CHAIN_ENDPOINT="${BT_CHAIN_ENDPOINT:-ws://127.0.0.1:9944}"
 
 [ -x "$PY" ] || { python3 -m venv .venv && .venv/bin/pip install -q -e '.[dev]'; }
 mkdir -p "$RUN"
-stop_miners() { if [ -f "$RUN/pids" ]; then xargs kill < "$RUN/pids" 2>/dev/null || true; rm -f "$RUN/pids"; fi; }
+stop_ours() { if [ -f "$RUN/pids" ]; then xargs kill < "$RUN/pids" 2>/dev/null || true; rm -f "$RUN/pids"; fi; }
 
 case "${1:-}" in
 up)
   # a paused chain carries on where it was; --no-purge is what makes it keep its blocks
   docker start "$NAME" >/dev/null 2>&1 || {
     rm -f "$RUN/netuid"
-    docker run -d --name "$NAME" -p 127.0.0.1:9944:9944 -p 127.0.0.1:9945:9945 "$IMAGE" True --no-purge >/dev/null
+    # its nodes normally forget blocks after a minute; testnet keeps them for weeks, and rechecking a round reads them
+    docker run -d --name "$NAME" -p 127.0.0.1:9944:9944 -p 127.0.0.1:9945:9945 --entrypoint bash "$IMAGE" -c \
+      'sed -i "s/^    --validator$/& --state-pruning=archive/" /scripts/localnet.sh && exec /scripts/localnet.sh True --no-purge' >/dev/null
   }
   echo "waiting for the chain"
   for _ in $(seq 60); do
@@ -38,28 +41,31 @@ async def go():
 asyncio.run(asyncio.wait_for(go(), 5))' 2>/dev/null && break
     sleep 2
   done
-  [ -s "$RUN/netuid" ] || "$PY" -m ohmward.localnet > "$RUN/netuid"
-  stop_miners
+  # the local chain sometimes drops a transaction; running this again carries on from what the chain shows as done
+  [ -s "$RUN/netuid" ] || "$PY" -m ohmward.localnet > "$RUN/netuid" || { sleep 5; "$PY" -m ohmward.localnet > "$RUN/netuid"; }
+  stop_ours
   netuid=$(cat "$RUN/netuid")
-  port=8101
-  : > "$RUN/pids"
-  for model in baseline simple copier; do
-    nohup "$PY" -m ohmward.miner --model $model --key "//ohmward-$model" --netuid "$netuid" --port $port > "$RUN/$model.log" 2>&1 &
+  start() { nohup "$PY" -m "$@" > "$RUN/$NAMED.log" 2>&1 & echo $! >> "$RUN/pids"; }
+  if ! pgrep -f recorder/record.py >/dev/null; then
+    nohup python3 recorder/record.py > "$RUN/recorder.log" 2>&1 &
     echo $! >> "$RUN/pids"
-    port=$((port + 1))
-  done
-  for model in baseline simple copier; do
-    for _ in $(seq 30); do grep -qE "on port|Error" "$RUN/$model.log" && break; sleep 1; done
-    grep "on port" "$RUN/$model.log" || { tail -5 "$RUN/$model.log"; exit 1; }
-  done
-  echo "subnet $netuid is up" ;;
-round) "$PY" -m ohmward.validator open --key "$KEY" --netuid "$(cat "$RUN/netuid")" ;;
-score) "$PY" -m ohmward.validator score --key "$KEY" --netuid "$(cat "$RUN/netuid")" ;;
+  fi
+  NAMED=validator start ohmward.serve --key "$KEY" --netuid "$netuid" --folder "$RUN/live" --host 127.0.0.1 --address 127.0.0.2 --weights
+  NAMED=example start ohmward.mine --key //ohmward-simple --network local --netuid "$netuid"
+  NAMED=copy start ohmward.mine --key //ohmward-copier --network local --netuid "$netuid"
+  NAMED=company start ohmward.mine --key //ohmward-baseline --network local --netuid "$netuid" --model company
+  echo "subnet $netuid is up. See: scripts/local.sh log" ;;
+second)
+  nohup "$PY" -m ohmward.serve --key //ohmward-second --netuid "$(cat "$RUN/netuid")" --folder "$RUN/second" --host 127.0.0.1 --port 8809 \
+    --follow http://127.0.0.1:8808 > "$RUN/second.log" 2>&1 &
+  echo $! >> "$RUN/pids"
+  echo "started. Its log is $RUN/second.log" ;;
+log) tail -n 20 -f "$RUN"/{validator,example,copy,company}.log ;;
 pause)
-  stop_miners
+  stop_ours
   docker stop -t 30 "$NAME" >/dev/null ;;
 down)
-  stop_miners
+  stop_ours
   docker rm -f "$NAME" >/dev/null 2>&1 || true ;;
-*) sed -n '2,10p' "$0"; exit 1 ;;
+*) sed -n '2,12p' "$0"; exit 1 ;;
 esac
