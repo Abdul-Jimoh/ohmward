@@ -21,6 +21,8 @@ A round's `rules` number says what was asked and how it is paid. 1: two rounds o
 | `ohmward/early.py` | How old a cut must be before an answer is any use |
 | `ohmward/exam2.py` | The next test on unseen cuts. Its pass rule is in its docstring; everything it uses is frozen |
 | `scripts/server.sh` | A validator, its recorder and example miners on a small server |
+| `ohmward/site.py` | Writes one settled cut as a replay for the website, with real scores. Refuses cuts kept for the next test |
+| `site/choose.js` | For the website, which isn't built yet: which cut the first screen shows, what it asks and the words it may use. Tests: `node --test site/` |
 | `JUDGING.md` | Each judging criterion, with links |
 | **Both, and rules 1 and 2: "when will it end?"** | |
 | `ohmward/timeline.py` | Raw lines to one timeline per cut. The rules for "ended" and "can't tell" are in its docstring |
