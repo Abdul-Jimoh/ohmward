@@ -87,7 +87,7 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 | Late, altered, mistimed, unsigned or junk answers are refused | `::test_what_makes_an_answer_not_count`, `::test_only_registered_miners_who_signed_this_request_for_this_validator`, `::test_junk_is_refused` |
 | A round every hour, and one for each new cut in between | `::test_it_asks_about_everything_once_an_hour_and_new_cuts_in_between` |
 | A second validator looks up every fingerprint, refuses an impossible list, and leaves out what its own recording didn't see | `::test_a_second_validator_trusts_no_fingerprint_it_hasnt_looked_up`, `::test_a_second_validator_refuses_an_impossible_list`, `::test_a_second_validator_leaves_out_what_the_company_never_said` |
-| A miner won't answer if the seal would open while another round could be open, and one bad validator doesn't stop the others | `::test_a_miner_wont_seal_to_a_time_that_lets_its_answer_be_read_early`, `::test_a_validator_that_sends_junk_doesnt_stop_the_others` |
+| A miner won't answer if the seal would open while another round could be open, and a validator that sends junk or never answers doesn't stop the others | `::test_a_miner_wont_seal_to_a_time_that_lets_its_answer_be_read_early`, `::test_a_validator_that_sends_junk_doesnt_stop_the_others`, `::test_a_validator_that_never_answers_doesnt_use_up_the_others_rounds` |
 | If drand can't be reached no answer is lost | `::test_a_round_from_list_to_opened_answers` |
 | Rechecking catches an altered answer, an impossible list, and a list the recording doesn't bear out | `tests/test_check.py`, `tests/test_round3.py::test_a_list_that_cant_be_real_is_found_out`, `::test_a_list_is_compared_with_what_a_recording_saw` |
 | When it is too early to say | `python3 -m ohmward.early`, `tests/test_early.py` |
@@ -145,7 +145,7 @@ Rules 3:
 
 - It has not run on testnet. Every miner and validator so far is the author's.
 - With no good miner there, 20 names with no model that mix the company's estimate with how long past cuts lasted take 17% (+-15) of the pay, 25% (+-18) if those behind are replaced daily. In stormy weeks they take 17% (+-15) with the example miner there too, and 21% (+-15) when storms last three days.
-- Below first place the honest chance isn't the best-paid one. With calibrated made-up owners (`attack3`, "exactly right" table), leaning 1.2 times further takes the second from 25% to 31% and the weakest from 7% to 13%; the best falls from 65% to 59%. Leaning 1.6 times is worse than 1.2 for all three.
+- Below first place the honest chance isn't the best-paid one. With calibrated made-up owners (`attack3`, "exactly right" table), leaning 1.2 times further takes the second from 28% to 31% and the weakest from 10% to 13% (each +-1 to 2, 120 runs); the best stays at 62%. Leaning 1.6 times gains nobody anything.
 - In simulated stormy weeks the example miner passes the luck test in few runs, so it earns about 4% there.
 - `attack3`'s owners are made up, and it draws again from the cuts in `data/practice` and `data/exam`, nine days.
 - `longcut.py`'s form was chosen on the same cuts its figures come from. Each cut's forecast is made without that cut's block of time, but the choice of what to read wasn't.
@@ -154,7 +154,7 @@ Rules 3:
 - A validator accepts answers over plain HTTP. Lists and answers are signed and answers are sealed, so a listener learns only who answered and when.
 - Rechecking reads the chain at old blocks. Testnet's public endpoint still answered for 18 December when tried on 1 January; how long it keeps them isn't ours to promise.
 - A validator stopped in the middle of a round closes it with no answers.
-- A validator can turn an honest answer away or leave it out, and neither a second validator nor `check` can tell. The miner can: its fingerprint is on chain. A second validator also counts only cuts it was recording itself at the time, so two may differ a little.
+- A validator can turn an honest answer away or leave it out, and neither a second validator nor `check` can tell. The miner can: its fingerprint is on chain. A second validator also counts only cuts whose start, estimate and cause it saw itself, so two may differ a little. Two honest recorders gave different starts for 1 cut in 544 when both saw it appear, and for more when one had been down. It doesn't compare customers, calls or repair stage.
 - Miners take turns to put one fingerprint each on chain, and a miner has one place for it. Two validators' rounds at the same moment are answered one after the other.
 
 Rules 1 and 2:

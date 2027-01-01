@@ -30,7 +30,7 @@ Then [check a live round](#check-any-round-yourself), from the encrypted answers
 
 A shop, café or cold store loses power. If the owner waits and the cut runs long, the stock is lost. If they pay for a generator or a cold van and the lights come back first, the money is wasted. They have to choose early, and the company's estimate is all they have.
 
-Long cuts are common: of the 403 cuts in our first test, 174 lasted more than three hours and 114 more than six.
+Long cuts are common: in our first test, 174 of the 367 cuts we could ask about in time lasted more than three hours.
 
 We measured those estimates ourselves. From the evening of 24 December we recorded two UK networks for 40 hours, with about six hours of gaps. 79 cuts ended with an estimate on show; 67 ended before it. The typical miss was 87 minutes.
 
@@ -92,7 +92,7 @@ Phone networks, cold stores and generator-hire firms face the same choice. We ha
 | Enter many random guesses and hope | A lucky day isn't enough: the lead must be clearly bigger than chance over many cuts and at least seven days |
 | Phone in a fake fault | Cuts with fewer than 3 customers don't count. Northern Powergrid also lists customers it only predicts are off, so there a cut needs 3 confirmed customers or 3 calls too. **Not solved:** see below |
 | Edit an answer after the lock | It no longer matches its fingerprint on chain |
-| A validator that lies about what the company said, or about when an answer came | Anyone can [recheck a round](#check-any-round-yourself). A second validator does so with its own recording, and leaves out any cut it saw differently. **Not solved:** nobody else can see an answer the validator turned away, except the miner who sent it |
+| A validator that lies about a cut's start, estimate or cause, or about when an answer came | Anyone can [recheck a round](#check-any-round-yourself). A second validator does so with its own recording, and leaves out any cut it saw differently. **Not solved:** nobody else can see an answer the validator turned away, except the miner who sent it |
 | A validator that tries to read answers early | A miner won't answer a list unless the seal opens 90 seconds after the lock, when every round open at the time has locked |
 
 ### What can still be cheated
@@ -118,7 +118,7 @@ We put made-up owners through the real pay code: two weeks of hourly rounds, mad
 
 - **We turned down pay that grows with proof.** It would have paid our example miner from about day 4 instead of day 10. But when no good miner is there, an owner with no model and 20 names would win four to six times as much by shifting the estimate.
 - **While there is no good miner, 20 names with no model can still win up to a quarter of the pay** by mixing the estimate with how long past cuts lasted. With our example miner there, they win about 1% in ordinary weeks. In stormy ones, where each day's cuts behave alike, it seldom passes the luck test either, and they win 17 to 21%.
-- **Below first place, leaning further than you believe can pay.** You are paid for moving the average of those above you. With three owners whose chances are exactly right for what they know, the second goes from 25% to 31% of the pay by stretching every answer 1.2 times as far from the company's estimate, and the third from 7% to 13%. The first loses by it (65% to 59%).
+- **Below first place, leaning further than you believe can pay.** You are paid for moving the average of those above you. With three owners whose chances are exactly right for what they know, the second goes from 28% to 31% of the pay by stretching every answer 1.2 times as far from the company's estimate, and the third from 10% to 13%. The first gains nothing. Stretching 1.6 times gains nobody anything.
 - **The best miner takes most of the pay,** nearly all of it when the others are timid, as in the table above.
 - **One person can probably still make a small Northern Powergrid fault count by ringing three times.** The feed adds up repeat calls: we saw 4 calls about a cut with 2 customers. Counting only confirmed customers would close this, but would drop 21 of the 46 settled cuts we recorded there in our first 40 hours with 3 or more customers listed. Today's rule drops 5.
 - **These owners are made up** and the cuts come from nine days. We tested the pay code, not a chain.

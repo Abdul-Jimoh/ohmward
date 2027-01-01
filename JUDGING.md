@@ -9,7 +9,7 @@ What we have, what shows it, and what is missing. The order and weights are the 
 | Point | Where |
 |---|---|
 | The need: a Sheffield café lost nearly £3,000 of food in a cut of ten and a half hours | [README, first paragraph](README.md) |
-| Long cuts are common: of 403 cuts, 174 lasted more than three hours and 114 more than six | `python3 -m ohmward.exam open --recording data/exam` |
+| Long cuts are common: of 367 cuts we could ask about in time, 174 lasted more than three hours | `python3 -m ohmward.exam open --recording data/exam` |
 | What people have today is the company's estimate, and it typically misses by 87 minutes | `python3 -m ohmward.measure` |
 | How much better we are so far: a little, and only on whether a cut lasts | [The first test on unseen cuts](README.md#the-first-test-on-unseen-cuts) |
 | How early our answer is useful: for the four-hour question, from about two hours in | [When is it too early to say?](README.md#when-is-it-too-early-to-say) |
