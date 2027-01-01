@@ -50,7 +50,7 @@ Python 3.10 to 3.14. Those starting with `python3` need nothing installed: they 
 python3 -m ohmward.early         # how old a cut must be before an answer is any use (twenty seconds)
 python3 -m ohmward.longcut       # fit the example miner again, and test it on cuts left out (twenty seconds)
 python3 -m ohmward.lasting       # work out the company's table again and compare it with reference.json
-python3 -m ohmward.attack3 quick # cheats against the pay rule (a minute; without "quick", ten)
+python3 -m ohmward.attack3 quick # cheats against the pay rule (a minute, 4 runs: too few to catch those that win by luck; without "quick", ten minutes)
 python3 -m ohmward.exam2 odds    # how likely the next test is to come out each way
 python3 -m ohmward.replay        # past rounds on recorded cuts: example miners, cheats, the company's estimate
 python3 -m ohmward.measure       # how far off the networks' own estimates are
@@ -78,7 +78,7 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 | Claim, rules 3 | Check |
 |---|---|
 | Repeating the company's estimate earns exactly nothing; so does a blank | `tests/test_lasting.py::test_repeating_the_companys_estimate_is_the_reference_whatever_it_says`, `tests/test_pay.py::test_repeating_the_reference_and_saying_nothing_both_earn_nothing_and_cost_nothing` |
-| The honest chance is the best answer; a sure, wrong "back soon" costs 5 for every 3 of a sure, wrong "it will last" | `tests/test_lasting.py::test_your_honest_chance_is_the_best_answer`, `::test_a_sure_wrong_back_soon_costs_5_for_every_3_of_a_sure_wrong_it_will_last` |
+| The honest chance gets the best score (the pay below first place is another matter, see the limits); a sure, wrong "back soon" costs 5 for every 3 of a sure, wrong "it will last" | `tests/test_lasting.py::test_your_honest_chance_is_the_best_answer`, `::test_a_sure_wrong_back_soon_costs_5_for_every_3_of_a_sure_wrong_it_will_last` |
 | The company's table comes from the published recordings | `::test_the_published_table_comes_from_the_published_recordings`, `python3 -m ohmward.lasting` |
 | Nobody is paid before seven days and nine cuts | `tests/test_pay.py::test_six_days_are_never_enough_and_seven_equal_ones_are`, `::test_eight_cuts_are_never_enough` |
 | A miner is paid for what it adds to those ranked above it; same answers share; the rest goes to the owner's slot | `::test_second_place_is_paid_for_what_it_takes_off_the_average_above_it`, `::test_miners_who_give_the_same_answers_share_one_payment`, `::test_what_nobody_earned_goes_to_nobody`, `tests/test_serve.py::test_what_nobody_earned_goes_to_the_owners_slot` |
@@ -86,10 +86,12 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 | A miner needs no open port, and nobody can open its answer early | `tests/test_serve.py::test_a_miner_needs_no_open_port_and_nobody_can_open_its_answer_early` |
 | Late, altered, mistimed, unsigned or junk answers are refused | `::test_what_makes_an_answer_not_count`, `::test_only_registered_miners_who_signed_this_request_for_this_validator`, `::test_junk_is_refused` |
 | A round every hour, and one for each new cut in between | `::test_it_asks_about_everything_once_an_hour_and_new_cuts_in_between` |
-| A second validator looks up every fingerprint itself | `::test_a_second_validator_trusts_no_fingerprint_it_hasnt_looked_up` |
-| Rechecking catches an altered answer or a wrong company's chance | `tests/test_check.py`, `tests/test_round3.py::test_the_list_holds_what_a_miner_needs_and_only_lines_still_ahead` |
+| A second validator looks up every fingerprint, refuses an impossible list, and leaves out what its own recording didn't see | `::test_a_second_validator_trusts_no_fingerprint_it_hasnt_looked_up`, `::test_a_second_validator_refuses_an_impossible_list`, `::test_a_second_validator_leaves_out_what_the_company_never_said` |
+| A miner won't answer if the seal would open while another round could be open, and one bad validator doesn't stop the others | `::test_a_miner_wont_seal_to_a_time_that_lets_its_answer_be_read_early`, `::test_a_validator_that_sends_junk_doesnt_stop_the_others` |
+| If drand can't be reached no answer is lost | `::test_a_round_from_list_to_opened_answers` |
+| Rechecking catches an altered answer, an impossible list, and a list the recording doesn't bear out | `tests/test_check.py`, `tests/test_round3.py::test_a_list_that_cant_be_real_is_found_out`, `::test_a_list_is_compared_with_what_a_recording_saw` |
 | When it is too early to say | `python3 -m ohmward.early`, `tests/test_early.py` |
-| The new miner on cuts left out | `python3 -m ohmward.longcut` |
+| The new miner on cuts left out | `python3 -m ohmward.longcut`; squared error: the end of `python3 -m ohmward.early` |
 | The next test won't open early or with anything changed | `tests/test_exam2.py` |
 | The recorder keeps the time a cut was first marked restored | `tests/test_recorder.py` |
 
@@ -143,6 +145,7 @@ Rules 3:
 
 - It has not run on testnet. Every miner and validator so far is the author's.
 - With no good miner there, 20 names with no model that mix the company's estimate with how long past cuts lasted take 17% (+-15) of the pay, 25% (+-18) if those behind are replaced daily. In stormy weeks they take 17% (+-15) with the example miner there too, and 21% (+-15) when storms last three days.
+- Below first place the honest chance isn't the best-paid one. With calibrated made-up owners (`attack3`, "exactly right" table), leaning 1.2 times further takes the second from 25% to 31% and the weakest from 7% to 13%; the best falls from 65% to 59%. Leaning 1.6 times is worse than 1.2 for all three.
 - In simulated stormy weeks the example miner passes the luck test in few runs, so it earns about 4% there.
 - `attack3`'s owners are made up, and it draws again from the cuts in `data/practice` and `data/exam`, nine days.
 - `longcut.py`'s form was chosen on the same cuts its figures come from. Each cut's forecast is made without that cut's block of time, but the choice of what to read wasn't.
@@ -151,6 +154,8 @@ Rules 3:
 - A validator accepts answers over plain HTTP. Lists and answers are signed and answers are sealed, so a listener learns only who answered and when.
 - Rechecking reads the chain at old blocks. Testnet's public endpoint still answered for 18 December when tried on 1 January; how long it keeps them isn't ours to promise.
 - A validator stopped in the middle of a round closes it with no answers.
+- A validator can turn an honest answer away or leave it out, and neither a second validator nor `check` can tell. The miner can: its fingerprint is on chain. A second validator also counts only cuts it was recording itself at the time, so two may differ a little.
+- Miners take turns to put one fingerprint each on chain, and a miner has one place for it. Two validators' rounds at the same moment are answered one after the other.
 
 Rules 1 and 2:
 

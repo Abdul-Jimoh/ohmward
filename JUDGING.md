@@ -9,7 +9,7 @@ What we have, what shows it, and what is missing. The order and weights are the 
 | Point | Where |
 |---|---|
 | The need: a Sheffield café lost nearly £3,000 of food in a cut of ten and a half hours | [README, first paragraph](README.md) |
-| Long cuts are common: 137 of 369 lasted more than four hours | [The problem](README.md#the-problem) |
+| Long cuts are common: of 403 cuts, 174 lasted more than three hours and 114 more than six | `python3 -m ohmward.exam open --recording data/exam` |
 | What people have today is the company's estimate, and it typically misses by 87 minutes | `python3 -m ohmward.measure` |
 | How much better we are so far: a little, and only on whether a cut lasts | [The first test on unseen cuts](README.md#the-first-test-on-unseen-cuts) |
 | How early our answer is useful: for the four-hour question, from about two hours in | [When is it too early to say?](README.md#when-is-it-too-early-to-say) |
@@ -24,13 +24,13 @@ What we have, what shows it, and what is missing. The order and weights are the 
 |---|---|
 | Nobody knows the answer when miners reply, and the power company, not us, writes it down | [How it works](README.md#how-it-works) |
 | Repeating the free estimate earns exactly nothing | [lasting.py](ohmward/lasting.py), `tests/test_lasting.py`, `tests/test_pay.py` |
-| The honest chance is always the best answer, though a false "back soon" costs more than a false "it will last" (5 to 3) | [lasting.py](ohmward/lasting.py), `tests/test_lasting.py` |
-| Answers can't be read early, copied or changed after the lock | [serve.py](ohmward/serve.py), `tests/test_serve.py` |
+| A false "back soon" costs more than a false "it will last" (5 to 3), and the honest chance still gets the best score | [lasting.py](ohmward/lasting.py), `tests/test_lasting.py` |
+| Answers can't be read before the round locks, copied, or changed after | [serve.py](ohmward/serve.py), `tests/test_serve.py` |
 | The pay rule | [pay.py](ohmward/pay.py), `tests/test_pay.py` |
 | One owner with 20 names, through the real pay code, in ordinary and stormy weeks | `python3 -m ohmward.attack3 quick` (a minute) |
 | A rule we tried and turned down because cheats earned more under it | [What can still be cheated](README.md#what-can-still-be-cheated) |
 
-**Missing:** while there is no good miner, 20 names with no model can win up to a quarter of the pay. Three phone calls from one person can probably make a small fault count.
+**Missing:** while there is no good miner, 20 names with no model can win up to a quarter of the pay. Miners below first place can gain by leaning further than they believe. Three phone calls from one person can probably make a small fault count.
 
 ## Suitability for Bittensor (10%)
 
