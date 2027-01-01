@@ -2,12 +2,14 @@
 import asyncio
 import datetime as dt
 import json
+import time
 from types import SimpleNamespace
 
 import bittensor as bt
 import httpx
 import pytest
 from bittensor import timelock
+import conftest
 from conftest import at, ukpn
 from fastapi.testclient import TestClient
 
@@ -53,6 +55,8 @@ class FakeChain:
 
 @pytest.fixture
 def world(feed, tmp_path, monkeypatch):
+    """Minute 30 of this recording is now, and a round has just opened."""
+    monkeypatch.setattr(conftest, "T0", dt.datetime.now(UTC).replace(microsecond=0) - dt.timedelta(minutes=30))
     feed.see(0, ukpn("A", estimate=240))
     feed.see(0, ukpn("B", estimate=200))
     feed.passes(0, 30)
@@ -64,10 +68,7 @@ def world(feed, tmp_path, monkeypatch):
 
     monkeypatch.setattr(chain, "publish_note", publish)
     v = serve.Validator(tmp_path / "live", feed.folder, VALIDATOR, 2, "local")
-    round_ = round3.make(feed.read(until=30), at(30))
-    soon = dt.datetime.now(UTC) + dt.timedelta(hours=1)  # a seal can only open in the future
-    v.client = fake
-    v.open = {**round_, "locks_at": rounds.iso(soon), "reveal_at": rounds.iso(soon)}
+    v.client, v.open = fake, round3.make(feed.read(until=30), at(30))
     with TestClient(serve.app(v, work=False)) as http:
         yield SimpleNamespace(v=v, http=http, chain=fake, feed=feed)
 
@@ -188,11 +189,9 @@ def test_a_list_that_isnt_from_the_validator_on_chain_is_refused(world):
 
 
 def test_a_round_from_list_to_opened_answers(world, monkeypatch):
-    """The lock and the reveal are put a moment away, so the whole round runs."""
-    monkeypatch.setattr(round3, "REVEAL", dt.timedelta(0))
-    real = round3.make(world.feed.read(until=30), at(30))
-    now = dt.datetime.now(UTC)
-    round_ = {**real, "locks_at": rounds.iso(now + dt.timedelta(seconds=2)), "reveal_at": rounds.iso(now + dt.timedelta(seconds=2))}
+    """The lock and the reveal are put a moment away, so the whole round runs. Only the beacon's answer is faked."""
+    soon = rounds.iso(dt.datetime.now(UTC) + dt.timedelta(seconds=2))
+    round_ = {**world.v.open, "locks_at": soon, "reveal_at": soon}
 
     async def go():
         job = asyncio.create_task(world.v.run_round(round_))
@@ -208,9 +207,19 @@ def test_a_round_from_list_to_opened_answers(world, monkeypatch):
     folder = world.v.rounds / round_["id"]
     saved = json.loads((folder / "sealed.json").read_text())
     assert saved == {MINER.ss58_address: {"sealed": saved[MINER.ss58_address]["sealed"], "received_at": "now", "block": 7}}
-    monkeypatch.setattr(timelock, "decrypt", lambda sealed, wait=False: round3.payload(round_, MINER.ss58_address, given))  # needs the internet
+
+    time.sleep(max(0, (timelock.Timelocked.parse(saved[MINER.ss58_address]["sealed"]).reveal_at - dt.datetime.now(UTC)).total_seconds()))
+
+    def down(_):
+        raise ValueError("no internet")
+    fetched = []
+    monkeypatch.setattr(timelock._core, "get_signature_for_round", down)
     world.v.open_seals()
-    assert round3.load(folder)[1] == {MINER.ss58_address: given}
+    assert not (folder / "answers.json").exists()  # tried again later; the answer isn't lost
+    monkeypatch.setattr(timelock._core, "get_signature_for_round", lambda n: fetched.append(n) or "signature")
+    monkeypatch.setattr(timelock._core, "decrypt_with_signature", lambda sealed, _: round3.payload(round_, MINER.ss58_address, given).encode())
+    world.v.open_seals()
+    assert len(fetched) == 1 and round3.load(folder)[1] == {MINER.ss58_address: given}
 
 
 def test_no_round_is_opened_while_the_chain_cant_be_reached(world, monkeypatch):
@@ -230,14 +239,17 @@ def test_a_round_cut_short_by_a_restart_is_closed_and_counts_for_nobody(world):
     assert world.v.score(world.feed.read()) == {}
 
 
-def test_it_asks_about_everything_once_an_hour_and_new_cuts_in_between(world, feed):
-    asked = set()
+def test_it_asks_about_everything_once_an_hour_and_new_cuts_in_between(feed, tmp_path):
+    v, asked = serve.Validator(tmp_path / "live", feed.folder, VALIDATOR, 2, "local"), set()
+    feed.see(0, ukpn("A"))
+    feed.see(0, ukpn("B"))
+    feed.passes(0, 30)
 
     def turn(minute):
-        round_ = world.v.choose(feed.read(until=minute), at(minute), asked)
+        round_ = v.choose(feed.read(until=minute), at(minute), asked)
         if round_:
             asked.update(round_["cuts"])
-            rounds.write(world.v.rounds / round_["id"] / "round.json", round_)
+            rounds.write(v.rounds / round_["id"] / "round.json", round_)
         return round_ and (round_["about"], sorted(round_["cuts"]))
     feed.see(36, ukpn("C", received=30))
     feed.passes(33, 90)
@@ -301,9 +313,75 @@ def test_a_second_validator_trusts_no_fingerprint_it_hasnt_looked_up(world, tmp_
     assert got[STRANGER.ss58_address]["sealed"] is None and got[STRANGER.ss58_address]["why"] == "its fingerprint isn't on chain"
 
 
+def follow(world, tmp_path, round_):
+    """A second validator that copies this round from the first."""
+    rounds.write(world.v.rounds / round_["id"] / "round.json", round_)
+    rounds.write(world.v.rounds / round_["id"] / "sealed.json", {})
+    second = serve.Validator(tmp_path / "second", world.feed.folder, VALIDATOR, 2, "local", follow="http://x")
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda q: httpx.Response((r := world.http.get(q.url.path)).status_code, content=r.content))) as http:
+            await second.copy(http, world.chain, round_["id"])
+    asyncio.run(go())
+    return second
+
+
+def test_a_second_validator_refuses_an_impossible_list(world, tmp_path):
+    lied = json.loads(json.dumps(world.v.open))
+    lied["cuts"]["A"]["reference"]["6"] = 1
+    second = follow(world, tmp_path, lied)
+    assert second.folders() == [] and len(second.folders("refused.json")) == 1  # and it isn't fetched again
+
+
+def test_a_second_validator_leaves_out_what_the_company_never_said(world, tmp_path):
+    """The list is possible in itself, but the estimate in it is made up. Our own recording shows it."""
+    lied = json.loads(json.dumps(world.v.open))
+    lied["cuts"]["A"]["estimate"] = at(45).isoformat()
+    lied["cuts"]["A"]["reference"] = {h: round3.reference_of(lied["cuts"]["A"], at(30), int(h)) for h in ("3", "4", "6")}
+    assert round3.wrong(lied) is None
+    second = follow(world, tmp_path, lied)
+    folder = second.rounds / lied["id"]
+    rounds.write(folder / "answers.json", {"m": {"text": round3.payload(lied, "m", {"A": {"6": 99}, "B": {"6": 99}})}})
+    world.feed.passes(33, 440)
+    both, one = (round3.score([folder], world.feed.read(), ours=ours)[0]["m"]["asked"] for ours in (True, False))
+    assert (both, one) == (2, 1)
+
+
+@pytest.mark.parametrize("sent", [[1], 7, None, {}, {"id": "x"}])
+def test_a_validator_that_sends_junk_doesnt_stop_the_others(world, monkeypatch, sent):
+    asked = []
+
+    async def validators(*_):
+        return {STRANGER.ss58_address: "http://bad", VALIDATOR.ss58_address: "http://good"}
+
+    def handler(request):
+        if request.url.host == "bad":
+            asked.append(1)
+            body = json.dumps(sent).encode()
+            return httpx.Response(200, content=body, headers=bt.http_auth.sign(STRANGER, method="GET", path="/round", body=body))
+        r = world.http.request(request.method, request.url.path, content=request.content, headers=dict(request.headers))
+        return httpx.Response(r.status_code, content=r.content, headers=r.headers)
+    real = httpx.AsyncClient
+    monkeypatch.setattr(mine, "validators", validators)
+    monkeypatch.setattr(mine.httpx, "AsyncClient", lambda **_: real(transport=httpx.MockTransport(handler)))
+    asyncio.run(asyncio.wait_for(mine.mine(MINER, 2, "local", mine.MODELS["example"], once=True), 10))
+    assert asked and MINER.ss58_address in world.v.given
+
+
+def test_a_miner_wont_seal_to_a_time_that_lets_its_answer_be_read_early(world):
+    honest = world.v.open
+    opened = dt.datetime.fromisoformat(honest["opened_at"])
+    for round_ in ({**honest, "reveal_at": honest["locks_at"]}, {**honest, "locks_at": honest["opened_at"], "reveal_at": honest["locks_at"]},
+                   round3.make(world.feed.read(until=27), opened - dt.timedelta(minutes=3))):
+        world.v.open = round_
+        with pytest.raises(ValueError, match="not answering"):
+            take_part(world)
+    assert world.v.given == {}
+
+
 def test_your_own_model(tmp_path, world):
     file = tmp_path / "mine.py"
-    file.write_text("def answer(cut, moment):\n    if cut['estimate'].endswith('15:20:00+00:00'):\n        1 / 0\n    return {'3': 62.4, '4': None, '5': 9, '6': 120}\n")
+    file.write_text(f"def answer(cut, moment):\n    if cut['estimate'] == '{at(200).isoformat()}':\n        1 / 0\n    return {{'3': 62.4, '4': None, '5': 9, '6': 120}}\n")
     assert mine.answers(mine.load(str(file)), world.v.open) == {"A": {"3": 62, "6": 100}}  # B makes it fail, and is left blank
     with pytest.raises(SystemExit):
         mine.load("nothing.py")

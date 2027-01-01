@@ -1,4 +1,4 @@
-"""Check any round yourself, trusting nobody: not the validator, not us.
+"""Check any round yourself, without taking the validator's word for it, or ours.
 
     python -m ohmward.check                        the newest round that has closed, from the running validator
     python -m ohmward.check 20261229T120003Z       one round, from this repo or the running validator
@@ -7,7 +7,11 @@
 
 For each round it: works out the reference again from what the list says; reads every answer's fingerprint back from the chain
 at its own block, and checks that block came before the lock; opens the seals itself; reads how each cut ended from the
-recording; and adds up what each answer cost. To do without the validator's recording too, give your own with --recording.
+recording; and adds up what each answer cost. It also compares the list with the recording: did the company really say that?
+By default that recording is the validator's own, so to trust nobody, give yours with --recording.
+
+What nobody can see from outside is an answer the validator turned away or left out. The miner who sent it can: its
+fingerprint is on chain.
 
 The two rounds in data/rounds and the 64 in data/testnet were made under older rules and are scored by those. The first two
 were on a local chain that no longer exists, so their fingerprints can't be looked up.
@@ -30,20 +34,6 @@ from .validator import show
 
 OLD = {"data/testnet/rounds": "data/testnet/recording", "data/rounds": "data/sample"}
 FILES = ("round.json", "sealed.json")
-
-
-def reference_of(info, moment, line):
-    """The table's chance, from the list's own words."""
-    started = dt.datetime.fromisoformat(info["started"])
-    estimate = dt.datetime.fromisoformat(info["estimate"]) if info["estimate"] else None
-    said = 2 if not estimate or estimate <= moment else int(estimate - started > dt.timedelta(hours=line))
-    return lasting.published()[str(line)][max(0, int((moment - started).total_seconds() // 60)) // lasting.STEP][said]
-
-
-def wrong_references(round_):
-    moment = dt.datetime.fromisoformat(round_["opened_at"])
-    return [f"{c} at {h} hours: the list says {p}, the table {t}" for c, info in round_["cuts"].items() for h, p in info["reference"].items()
-            if (t := reference_of(info, moment, int(h))) != p]
 
 
 async def fingerprints(client, netuid, round_, sealed):
@@ -139,13 +129,17 @@ async def main_(a):
             recording = Recording(a.recording or folder / "recording")
             for name in wanted:
                 round_, sealed = (json.loads((folder / "rounds" / name / f).read_text()) for f in FILES)
+                if why := round3.wrong(round_):
+                    bad += 1
+                    print(f"round {name}: NOT A POSSIBLE LIST: {why}")
+                    continue
                 if (opens := dt.datetime.fromisoformat(round_["reveal_at"])) > dt.datetime.now(dt.timezone.utc):
                     raise SystemExit(f"round {name}: its answers are sealed until {opens:%H:%M:%S} UTC on {opens:%d %B}. Nobody can read them before")
-                wrong = wrong_references(round_)
+                wrong = [f"{c}: the recording doesn't show what the list says: {why}" for c, why in round3.doubts(round_, recording).items()]
                 held = await fingerprints(client, a.netuid, round_, sealed)
                 failed = [f"{h[:8]} {why}" for h, why in held if why]
                 bad += len(wrong) + len(failed)
-                print(f"round {name}: {len(round_['cuts'])} cuts. The company's chances {'match the table' if not wrong else 'ARE WRONG'}; "
+                print(f"round {name}: {len(round_['cuts'])} cuts. The company's chances match the table, and the list {'matches the recording' if not wrong else 'DOES NOT MATCH THE RECORDING'}; "
                       f"{len(held) - len(failed)} of {len(held)} fingerprints were on chain before the lock", *wrong, *failed, sep="\n  " if wrong or failed else "")
                 with tempfile.TemporaryDirectory() as t:
                     for f in FILES:

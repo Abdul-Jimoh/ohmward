@@ -24,9 +24,10 @@ import pathlib
 import bittensor as bt
 import httpx
 from bittensor import timelock
+from bittensor.result import RpcConnectionError
 
 from . import chain, longcut, round3, rounds
-from .serve import SLACK, say
+from .serve import SLACK, get_json, now, say
 
 NETUID = 808
 LOOK = 5           # seconds between looks for a new round
@@ -76,15 +77,20 @@ async def validators(client, netuid):
 
 
 async def fetch(http, url, validator):
-    """The round this validator has open, or None. Its signature shows the list is really from the validator on chain."""
-    r = await http.get(f"{url}/round")
+    """The round this validator has open, or None. Its signature shows the list is really from the validator on chain. It is
+    refused if it isn't a possible list, or if it would let an answer be read while some other round could still be open."""
+    r, round_, content = await get_json(http, f"{url}/round", most=3_000_000, seconds=15)
     if r.status_code != 200:
         return None
-    signer = bt.http_auth.verify(r.headers, r.content, method="GET", path="/round", self_hotkey_ss58=validator, require_receiver=False,
+    signer = bt.http_auth.verify(r.headers, content, method="GET", path="/round", self_hotkey_ss58=validator, require_receiver=False,
                                  expected_crypto_type=bt.CRYPTO_SR25519, max_age=SLACK, allowed_skew=SLACK)
     if signer.hotkey_ss58 != validator:
         raise ValueError("the list isn't signed by that validator")
-    return json.loads(r.content)
+    if why := round3.wrong(round_):
+        raise ValueError(f"not answering: {why}")
+    if not now() - round3.LOCK < dt.datetime.fromisoformat(round_["opened_at"]) < now() + dt.timedelta(seconds=SLACK):
+        raise ValueError("not answering: that round isn't open now, by this computer's clock")
+    return round_
 
 
 async def take_part(client, http, hotkey, netuid, model, url, validator, round_):
@@ -100,7 +106,24 @@ async def take_part(client, http, hotkey, netuid, model, url, validator, round_)
 
 
 async def mine(hotkey, netuid, network, model, url=None, once=False):
-    done, tried, quiet = {}, collections.Counter(), {}
+    done, tried, quiet, one_at_a_time = {}, collections.Counter(), {}, asyncio.Lock()
+
+    async def visit(client, http, validator, address):
+        try:
+            round_ = await fetch(http, url or address, validator)
+            if round_ and done.get(validator) != round_["id"] and tried[validator, round_["id"]] < TRIES:
+                tried[validator, round_["id"]] += 1
+                async with one_at_a_time:  # the chain keeps one fingerprint for each miner
+                    await asyncio.wait_for(take_part(client, http, hotkey, netuid, model, url or address, validator, round_), 60)
+                done[validator] = round_["id"]
+            quiet.pop(validator, None)
+        except RpcConnectionError:
+            raise
+        except Exception as x:  # whatever one validator sends, the others are still asked
+            if quiet.get(validator) != (why := f"{type(x).__name__}: {x}"):
+                say(f"{validator[:8]}: {why}")
+                quiet[validator] = why
+
     while True:
         try:
             async with bt.Subtensor(network) as client, httpx.AsyncClient(timeout=20) as http:
@@ -111,24 +134,13 @@ async def mine(hotkey, netuid, network, model, url=None, once=False):
                     continue
                 say(f"mining as {hotkey.ss58_address} on subnet {netuid}. Waiting for the next round (one an hour, and one for each new power cut)")
                 while dt.datetime.now() - looked < dt.timedelta(hours=1):
-                    for validator, address in known.items():
-                        try:
-                            round_ = await fetch(http, url or address, validator)
-                            if round_ and done.get(validator) != round_["id"] and tried[validator, round_["id"]] < TRIES:
-                                tried[validator, round_["id"]] += 1
-                                await take_part(client, http, hotkey, netuid, model, url or address, validator, round_)
-                                done[validator] = round_["id"]
-                                if once:
-                                    return
-                            quiet.pop(validator, None)
-                        except (httpx.HTTPError, ValueError, KeyError, bt.BittensorError, RuntimeError) as x:
-                            if quiet.get(validator) != (why := f"{type(x).__name__}: {x}"):
-                                say(f"{validator[:8]}: {why}")
-                                quiet[validator] = why
+                    await asyncio.gather(*(visit(client, http, v, address) for v, address in known.items()))
+                    if once and done:
+                        return
                     await asyncio.sleep(LOOK)
         except Exception as x:
-            say(f"lost the chain ({type(x).__name__}: {x}); trying again in a minute")
-            await asyncio.sleep(60)
+            say(f"lost the chain ({type(x).__name__}: {x}); trying again in ten seconds")
+            await asyncio.sleep(10)
 
 
 async def join(wallet, netuid, network):
