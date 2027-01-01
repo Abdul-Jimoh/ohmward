@@ -26,6 +26,7 @@ class FakeChain:
         neurons.append(SimpleNamespace(hotkey=VALIDATOR.ss58_address, uid=9, axon="127.0.0.2:8808", validator_permit=True, last_update=5))
         self.sent, self.success, self.lands = [], True, True
         self.me = neurons[-1]
+        self.join = lambda k: neurons.append(SimpleNamespace(hotkey=k.ss58_address, uid=len(neurons) + 1, axon=None, validator_permit=False))
 
         async def metagraph(_):
             return SimpleNamespace(neurons=neurons, by_hotkey=lambda h: next((n for n in neurons if n.hotkey == h), None))
@@ -306,3 +307,34 @@ def test_your_own_model(tmp_path, world):
     assert mine.answers(mine.load(str(file)), world.v.open) == {"A": {"3": 62, "6": 100}}  # B makes it fail, and is left blank
     with pytest.raises(SystemExit):
         mine.load("nothing.py")
+
+
+def test_registering_asks_first_and_tries_again_if_the_chain_drops_it(world, monkeypatch):
+    fake, asked, tries = world.chain, [], []
+    wallet = SimpleNamespace(hotkey=STRANGER, coldkeypub=STRANGER, unlock_coldkey=lambda: None)
+
+    async def quick(*_):
+        pass
+
+    async def price(_):
+        return SimpleNamespace(tao=0.0005)
+
+    async def balance(*_, **__):
+        return SimpleNamespace(tao=1.0)
+
+    async def execute(call, *_, **__):
+        tries.append(call)
+        if len(tries) == 2:
+            fake.join(STRANGER)
+        return SimpleNamespace(success=len(tries) == 2, message="it would expire")
+    fake.subnets.burn, fake.read, fake.execute = price, balance, execute
+    monkeypatch.setattr(mine.asyncio, "sleep", quick)
+    monkeypatch.setattr("builtins.input", lambda q: asked.append(q) or "no")
+    with pytest.raises(SystemExit, match="nothing was spent"):
+        asyncio.run(mine.join(wallet, 2, "test"))
+    assert not tries
+    monkeypatch.setattr("builtins.input", lambda q: "yes")
+    asyncio.run(mine.join(wallet, 2, "test"))
+    assert len(tries) == 2 and {t.max_burn_tao.tao for t in tries} == {0.0005}
+    asyncio.run(mine.join(wallet, 2, "test"))  # already there: nothing is asked or paid
+    assert len(tries) == 2

@@ -147,10 +147,15 @@ async def join(wallet, netuid, network):
                 continue
             if input(f"Register on subnet {netuid} for {cost:.4f} test TAO and a small fee? Type yes: ").strip().lower() != "yes":
                 raise SystemExit("nothing was spent")
-            wallet.unlock_coldkey()
-            chain.must(await client.execute(bt.BurnedRegister(netuid=netuid, hotkey_ss58=wallet.hotkey.ss58_address, max_burn_tao=cost), wallet,
-                                            policy=bt.Policy(max_fee_tao=0.05)), "registering")
-            await asyncio.sleep(15)
+            coldkey = wallet.unlock_coldkey()  # once; given the wallet, the SDK would ask for the password at every try
+            for _ in range(TRIES):  # a registration is sent encrypted and can expire before it lands. Never more than the price agreed to
+                result = await client.execute(bt.BurnedRegister(netuid=netuid, hotkey_ss58=wallet.hotkey.ss58_address, max_burn_tao=cost), coldkey,
+                                              policy=bt.Policy(max_fee_tao=0.05))
+                await asyncio.sleep(15)
+                if (await client.subnets.metagraph(netuid)).by_hotkey(wallet.hotkey.ss58_address) is not None:
+                    return say("registered")
+                say("not registered yet" + ("" if result.success else f": {result.message}"))
+            raise SystemExit("it didn't work this time. Run this again: it carries on from what the chain shows")
 
 
 def main():
