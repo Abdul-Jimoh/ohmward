@@ -135,7 +135,11 @@ async def main_(a):
                     continue
                 if (opens := dt.datetime.fromisoformat(round_["reveal_at"])) > dt.datetime.now(dt.timezone.utc):
                     raise SystemExit(f"round {name}: its answers are sealed until {opens:%H:%M:%S} UTC on {opens:%d %B}. Nobody can read them before")
-                wrong = [f"{c}: the recording doesn't show what the list says: {why}" for c, why in round3.doubts(round_, recording).items()]
+                doubts = round3.doubts(round_, recording)
+                honest = {c for c, why in doubts.items() if a.recording and why in (round3.START, round3.UNSEEN)}  # one of the two may have been down
+                for c in sorted(honest):
+                    print(f"{c}: {doubts[c]} in your recording. That happens when one of the two recorders was down as the cut began")
+                wrong = [f"{c}: the recording doesn't show what the list says: {why}" for c, why in doubts.items() if c not in honest]
                 held = await fingerprints(client, a.netuid, round_, sealed)
                 failed = [f"{h[:8]} {why}" for h, why in held if why]
                 bad += len(wrong) + len(failed)

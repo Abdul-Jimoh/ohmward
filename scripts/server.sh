@@ -20,7 +20,7 @@ DATA=/var/lib/ohmward
 
 install_it() {
   export DEBIAN_FRONTEND=noninteractive
-  apt-get update -qq && apt-get install -y -qq python3-venv rsync >/dev/null
+  apt-get update -qq && apt-get install -y -qq python3-venv rsync iptables >/dev/null
   id ohmward >/dev/null 2>&1 || useradd --create-home --shell /usr/sbin/nologin ohmward
   # room to install and for a bad moment; nothing here should need it while running
   [ -e /swapfile ] || { fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap -q /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab; }

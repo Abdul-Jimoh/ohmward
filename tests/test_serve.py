@@ -368,6 +368,35 @@ def test_a_validator_that_sends_junk_doesnt_stop_the_others(world, monkeypatch, 
     assert asked and MINER.ss58_address in world.v.given
 
 
+def test_a_validator_that_never_answers_doesnt_use_up_the_others_rounds(world, monkeypatch):
+    sent = []
+
+    async def validators(*_):
+        return {STRANGER.ss58_address: "http://bad", VALIDATOR.ss58_address: "http://good"}
+
+    async def handler(request):
+        if request.url.host == "bad":
+            if request.url.path == "/answer":
+                sent.append(1)
+                await asyncio.sleep(60)
+            body = rounds.body(world.v.open)
+            return httpx.Response(200, content=body, headers=bt.http_auth.sign(STRANGER, method="GET", path="/round", body=body))
+        r = world.http.request(request.method, request.url.path, content=request.content, headers=dict(request.headers))
+        return httpx.Response(r.status_code, content=r.content, headers=r.headers)
+    real = httpx.AsyncClient
+    monkeypatch.setattr(mine, "validators", validators)
+    monkeypatch.setattr(mine, "LONGEST", 0.5)
+    monkeypatch.setattr(mine, "LOOK", 0.05)
+    monkeypatch.setattr(mine.httpx, "AsyncClient", lambda **_: real(transport=httpx.MockTransport(handler)))
+
+    async def go():
+        job = asyncio.create_task(mine.mine(MINER, 2, "local", mine.MODELS["example"]))
+        await asyncio.sleep(2.5)
+        job.cancel()
+    asyncio.run(go())
+    assert len(sent) == 1 and MINER.ss58_address in world.v.given  # the bad one is left alone after its first go
+
+
 def test_a_miner_wont_seal_to_a_time_that_lets_its_answer_be_read_early(world):
     honest = world.v.open
     opened = dt.datetime.fromisoformat(honest["opened_at"])

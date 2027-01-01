@@ -20,6 +20,7 @@ import datetime as dt
 import importlib.util
 import json
 import pathlib
+import time
 
 import bittensor as bt
 import httpx
@@ -32,6 +33,8 @@ from .serve import SLACK, get_json, now, say
 NETUID = 808
 LOOK = 5           # seconds between looks for a new round
 TRIES = 3          # times to send an answer to one round, if it is refused or the chain is slow
+LONGEST = 30       # seconds to put one answer on chain and have it accepted
+REST = 600         # seconds to leave a validator alone that took longer, so that it can't use up everybody else's rounds
 MOST = 0.1         # test TAO we agree to pay for a place on the subnet
 FAUCET = "Test TAO is free: ask in the Bittensor community's Discord, or open an issue at github.com/Abdul-Jimoh/ohmward with your address."
 
@@ -106,15 +109,21 @@ async def take_part(client, http, hotkey, netuid, model, url, validator, round_)
 
 
 async def mine(hotkey, netuid, network, model, url=None, once=False):
-    done, tried, quiet, one_at_a_time = {}, collections.Counter(), {}, asyncio.Lock()
+    done, tried, quiet, one_at_a_time, resting = {}, collections.Counter(), {}, asyncio.Lock(), {}
 
     async def visit(client, http, validator, address):
+        if time.monotonic() < resting.get(validator, 0):
+            return
         try:
             round_ = await fetch(http, url or address, validator)
             if round_ and done.get(validator) != round_["id"] and tried[validator, round_["id"]] < TRIES:
                 tried[validator, round_["id"]] += 1
                 async with one_at_a_time:  # the chain keeps one fingerprint for each miner
-                    await asyncio.wait_for(take_part(client, http, hotkey, netuid, model, url or address, validator, round_), 60)
+                    try:
+                        await asyncio.wait_for(take_part(client, http, hotkey, netuid, model, url or address, validator, round_), LONGEST)
+                    except (asyncio.TimeoutError, httpx.TimeoutException):
+                        resting[validator] = time.monotonic() + REST
+                        raise
                 done[validator] = round_["id"]
             quiet.pop(validator, None)
         except RpcConnectionError:
@@ -133,11 +142,23 @@ async def mine(hotkey, netuid, network, model, url=None, once=False):
                     await asyncio.sleep(60)
                     continue
                 say(f"mining as {hotkey.ss58_address} on subnet {netuid}. Waiting for the next round (one an hour, and one for each new power cut)")
-                while dt.datetime.now() - looked < dt.timedelta(hours=1):
-                    await asyncio.gather(*(visit(client, http, v, address) for v, address in known.items()))
-                    if once and done:
-                        return
-                    await asyncio.sleep(LOOK)
+
+                async def watch(validator, address):  # each at its own pace, so a slow one holds up nobody
+                    while dt.datetime.now() - looked < dt.timedelta(hours=1) and not (once and done):
+                        await visit(client, http, validator, address)
+                        if not (once and done):
+                            await asyncio.sleep(LOOK)
+                watching = [asyncio.create_task(watch(v, address)) for v, address in known.items()]
+                try:
+                    finished, _ = await asyncio.wait(watching, return_when=asyncio.FIRST_COMPLETED if once else asyncio.FIRST_EXCEPTION)
+                    for task in finished:
+                        task.result()
+                finally:
+                    for task in watching:
+                        task.cancel()
+                    await asyncio.gather(*watching, return_exceptions=True)
+                if once and done:
+                    return
         except Exception as x:
             say(f"lost the chain ({type(x).__name__}: {x}); trying again in ten seconds")
             await asyncio.sleep(10)

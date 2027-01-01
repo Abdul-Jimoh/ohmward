@@ -1,7 +1,7 @@
 """The cheats against rules 3, where miners answer "will it last?". Takes about ten minutes.
 
     python3 -m ohmward.attack3            every table
-    python3 -m ohmward.attack3 quick      4 runs of each instead of 24, to see it work. Too few to catch cheats that win by luck
+    python3 -m ohmward.attack3 quick      4 runs of each instead of 24, to see it work. Too few to catch cheats that win by luck, or small differences
 
 One owner enters under many names. How much of the pay do they win? Each run is two weeks of hourly rounds on 70 cuts a day,
 drawn again, with repeats, from the cuts in data/practice and data/exam. "Stormy" draws each day's cuts from one five-hour
@@ -152,7 +152,7 @@ TABLES = {
         (o, t, 20) for o in SKILL for t in ("nudged", "moved 10 either way", "taking turns")] + [
         ("second", "splitting", 20), ("second", "1 apart", 20), ("second", "joining late", 20, "daily"), ("second", "joining late", 20, "losers")], {}),
     "Owners whose chances are exactly right for what they know: does it pay to lean further?": (
-        [(o, t, 1) for o in SKILL for t in ("one name", "leaning 1.2", "leaning 1.6")], {"exact": True}),
+        [(o, t, 1) for o in SKILL for t in ("one name", "leaning 1.2", "leaning 1.6")], {"exact": True, "more": 5}),  # small differences, so five times the runs
     "Stormy": ([(o, "one name", 1) for o in SKILL] + [
         ("best", "taking turns", 20, "losers"), ("second", "joining late", 20, "losers"), ("weakest", "joining late", 20, "losers"),
         ("second", "moved 10 either way", 20), ("nobody", "late", 20, "losers"), ("nobody", "random", 20, "losers"),
@@ -181,10 +181,13 @@ def main():
     real_cuts()  # once here, so the copies below start with it
     with multiprocessing.get_context("fork").Pool(max(1, (os.cpu_count() or 2) - 1)) as pool:
         if runs < RUNS:
-            print("4 runs of each: enough to see it work, too few to catch cheats that win by luck. The README's table is from all 24.")
+            print("4 runs of each: enough to see it work, too few to catch cheats that win by luck, or small differences. The README's table is from the full run.")
         for name, x in zip(("nothing until proven", "grows with proof"), zip(*pool.map(first_paid, range(runs), 1))):
             print(f"our example miner, alone, first paid, {name}: half the time by day {sorted(x)[(runs - 1) // 2]}, nine times in ten by day {sorted(x)[int(0.9 * (runs - 1))]}")
+        few = runs
         for title, (rows, how) in TABLES.items():
+            how = dict(how)
+            runs = few * how.pop("more", 1)
             print(f"\n{title}\n{'':<46}{'nothing until proven':>22}{'grows with proof':>20}{'(our miner':>14}{'and there)':>12}")
             got = pool.map(_run, [(row, how, seed) for row in rows for seed in range(runs)], 1)
             for k, (owner, trick, names, *renew) in enumerate(rows):

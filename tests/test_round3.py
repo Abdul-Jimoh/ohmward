@@ -27,7 +27,9 @@ def test_the_list_holds_what_a_miner_needs_and_only_lines_still_ahead(feed):
     lambda x: x["cuts"]["A"]["reference"].update({"4": 50}), lambda x: x["cuts"]["A"]["reference"].pop("3"), lambda x: x["cuts"].clear(),
     lambda x: x.update(locks_at=at(60 * 24).isoformat()), lambda x: x.update(reveal_at=x["locks_at"]), lambda x: x.update(id="../x"),
     lambda x: x.pop("closes_at"), lambda x: x.update(closes_at=at(40).isoformat()), lambda x: x.update(opened_at="2026-12-24T12:30:00"),
-    lambda x: x["cuts"].update(Z=7), lambda x: x["cuts"]["A"].update(started="9999-12-31T23:59:59+00:00"), lambda x: x.update(rules=2)])
+    lambda x: x["cuts"].update(Z=7), lambda x: x["cuts"]["A"].update(estimate=[]), lambda x: x["cuts"]["A"].update(cause=3),
+    lambda x: [x.update({k: x[k][:19]}) for k in ("opened_at", "locks_at", "reveal_at", "closes_at")] + [x["cuts"]["A"].update(started=x["cuts"]["A"]["started"][:19], estimate=None)],
+    lambda x: x["cuts"]["A"].update(started=x["cuts"]["A"]["started"].replace("+00:00", "Z")), lambda x: x["cuts"]["A"].update(started="9999-12-31T23:59:59+00:00"), lambda x: x.update(rules=2)])
 def test_a_list_that_cant_be_real_is_found_out(feed, change):
     feed.see(0, ukpn("A", estimate=240))
     feed.passes(0, 30)
@@ -45,7 +47,8 @@ def test_a_list_is_compared_with_what_a_recording_saw(feed):
     round_ = listed(feed)
     assert round3.doubts(round_, feed.read()) == {}
     for field, value, why in (("estimate", at(300).isoformat(), None), ("estimate", at(90).isoformat(), "an estimate the company wasn't giving"),
-                              ("estimate", None, "an estimate the company wasn't giving"), ("started", at(5).isoformat(), "a different start")):
+                              ("estimate", None, "an estimate the company wasn't giving"), ("started", at(5).isoformat(), "a different start"),
+                              ("cause", "24", "a cause the company wasn't giving")):
         changed = {**round_, "cuts": {"A": {**round_["cuts"]["A"], field: value}}}
         assert round3.doubts(changed, feed.read()).get("A") == why  # a few minutes either way is two recorders, not a lie
     assert round3.doubts({**round_, "cuts": {"B": round_["cuts"]["A"]}}, feed.read()) == {"B": "we hadn't seen it"}

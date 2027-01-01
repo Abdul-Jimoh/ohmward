@@ -244,7 +244,7 @@ class Validator:
     async def trail(self):
         seen = 0.0
         while True:
-            try:
+            try:  # scoring goes on below even if the first validator can't be reached
                 async with httpx.AsyncClient(timeout=30) as http:
                     r, listed, _ = await get_json(http, f"{self.follow}/rounds")
                     r.raise_for_status()
@@ -257,6 +257,9 @@ class Validator:
                                     await self.copy(http, client, name)
                                 except Exception as x:  # tried again in a minute; the other rounds don't wait for it
                                     say(f"{name}: {type(x).__name__}: {x}")
+            except Exception as x:
+                say(f"can't follow {self.follow} just now: {type(x).__name__}: {x}")
+            try:
                 recording, seen = await asyncio.to_thread(self.read, seen)
                 if recording and recording.last_pass:
                     await self.after(recording)
