@@ -11,8 +11,10 @@ if [ ! -x .venv/bin/python ]; then
     command -v "$py" >/dev/null && "$py" -c 'import sys; sys.exit(not (3, 10) <= sys.version_info < (3, 15))' && break || py=""
   done
   [ -n "$py" ] || { echo "Python 3.10 to 3.14 is needed: https://www.python.org/downloads" >&2; exit 1; }
-  echo "installing (about a minute, once)"
   "$py" -m venv .venv
 fi
-.venv/bin/python -c 'import bittensor, httpx, ohmward' 2>/dev/null || .venv/bin/pip install -q -e .
+.venv/bin/python -c 'import bittensor, httpx, ohmward.mine' 2>/dev/null || {
+  echo "installing what it needs, once. A minute or two, more on a slow connection"
+  .venv/bin/pip install -q --disable-pip-version-check -e .
+}
 exec .venv/bin/python -m ohmward.mine "$@"
