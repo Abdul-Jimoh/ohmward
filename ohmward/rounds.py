@@ -88,7 +88,7 @@ def load_answers(folder):
     return round_, {h: read_payload(round_, h, x["text"])[0] for h, x in opened.items() if x.get("text")}
 
 
-def open_sealed(folder, wait=False):
+def open_sealed(folder, wait=False, read=None):
     """Decrypt every sealed answer once the beacon allows it and write answers.json."""
     from bittensor import timelock
     folder = pathlib.Path(folder)
@@ -101,7 +101,7 @@ def open_sealed(folder, wait=False):
         try:
             text = timelock.decrypt(s["sealed"], wait=wait)
             text = text.decode() if isinstance(text, bytes) else text
-            _, why = read_payload(round_, hotkey, text)
+            _, why = (read or read_payload)(round_, hotkey, text)
         except timelock.TimelockNotReady:
             raise
         except Exception as x:
