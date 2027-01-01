@@ -193,7 +193,17 @@ To open the seals yourself instead of trusting ours, install the project (below)
 
 What this does and doesn't prove: the encryption shows nobody could read an answer early. That it was made *before* the outcome rests on the fingerprint's place on the chain, and for these two rounds that chain ran on our own machine.
 
-Since 28 December rounds are sealed on testnet, subnet 808, where the fingerprints are on a chain we don't run. We kept them closed while the test on unseen cuts was running, because they ask about the same cuts.
+### The first 64 rounds on testnet
+
+Since 28 December rounds are sealed on testnet, subnet 808, where the fingerprints are on a chain we don't run. We kept them closed while the test on unseen cuts was running, because they ask about the same cuts. The 64 sealed up to midnight on 31 December are now open, in [data/testnet](data/testnet), with our laptop's recording of those days:
+
+```
+python3 -m ohmward.validator score --rounds data/testnet/rounds --recording data/testnet/recording
+```
+
+46 of them closed while we were recording. Over those, the example miner was 3.8 minutes closer than the reference on average. That is 1.9 times what chance gives, where 3 is needed, so it earned nothing. The other 18 pay nothing because the laptop wasn't recording when they closed.
+
+**These rounds won't pay anybody, whatever they score.** Their reference turned out to be weaker than the company's own estimate, so beating it proves little. They don't count towards the next pay rule's seven days either. Rounds about cuts that started on 2 January or later stay sealed, because those cuts are the next test.
 
 ## Run the whole subnet
 
@@ -215,13 +225,13 @@ Tests: `.venv/bin/python -m pytest -q` after `up` has made the environment. The 
 **Works:** recording three networks, following each cut to a settled end, sealed rounds with signed requests, scoring two live rounds, weights set and revealed on a local chain, replay. On testnet: a subnet with three miners and a validator, and sealed rounds with their fingerprints on chain.
 
 **Not yet:**
-- On testnet, rounds are sealed but none has been scored, so no weights have been set there. All three miners and the only validator are ours and run on one laptop.
+- On testnet, rounds are sealed and the first 64 have been scored, but no weights have been set there yet. All three miners and the only validator are ours and run on one laptop.
 - No miner has passed the luck test, so nobody has earned pay under the new rule.
 - No page or app. Everything is in the terminal.
 - No model that beats the company's estimate on when the power comes back. On long cuts ours is a little ahead, over six days and 403 cuts.
 - The reference is weaker than the company's own estimate on the unseen cuts, so it has to be replaced before anyone is paid.
 - Miners are asked when a cut will end. The question our model passed the test on, whether a cut lasts, isn't in the rounds yet.
-- Many names can still win pay, by differing from each other or, while miners are weak, by luck. A single name with a trivial correction to the reference can too, and three calls from one person may still make a small fault count. All of this is measured [above](#what-can-still-be-cheated). Rounds under the new pay rule have been sealed, but none has been scored yet.
+- Many names can still win pay, by differing from each other or, while miners are weak, by luck. A single name with a trivial correction to the reference can too, and three calls from one person may still make a small fault count. All of this is measured [above](#what-can-still-be-cheated).
 - Some cuts go off again after more than an hour: eleven of the 237 we saw restored in the 40 hours, some more than once. We count the first end and treat the rest as a new outage. To the shop it may feel like one long cut.
 
 ## Data, credits and reuse

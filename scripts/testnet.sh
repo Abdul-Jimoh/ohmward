@@ -4,7 +4,7 @@
 #   scripts/testnet.sh make      make the subnet and register our names. Asks before each step, and for the wallet's password
 #   scripts/testnet.sh miners    start the three example miners in the background
 #   scripts/testnet.sh round     publish the cuts that are off now and collect sealed answers
-#   scripts/testnet.sh score     score the closed rounds and set weights
+#   scripts/testnet.sh score     score the closed rounds, and set weights that pay nobody: see below
 #   scripts/testnet.sh stop      stop the miners this script started
 # Only "make" uses the coldkey, which holds the TAO. The rest sign with the hotkeys that "make" creates; those hold none.
 # Our miners and validator run side by side, so the miners publish 127.0.0.2, an address only this machine can reach.
@@ -42,9 +42,10 @@ miners)
 round) id=$(netuid); "$PY" -m ohmward.validator open --network test --recording "$RECORDING" --key "$WALLET/validator" --netuid "$id" --rounds "$KEEP/rounds" ;;
 score)
   id=$(netuid)
-  # These rounds ask about the same cuts as the exam on unseen data, and nobody may see how those ended before it is opened.
-  [ -s "$KEEP/exam.txt" ] || { echo "not yet: open the exam first and save what it prints in $KEEP/exam.txt" >&2; exit 1; }
-  "$PY" -m ohmward.validator score --network test --recording "$RECORDING" --key "$WALLET/validator" --netuid "$id" --rounds "$KEEP/rounds" ;;
+  # Rounds about cuts from 2 January on stay sealed: those cuts are the next test on unseen data.
+  # These rounds pay nobody. The first test found their reference weaker than the company's own estimate, which is free.
+  "$PY" -m ohmward.validator score --network test --recording "$RECORDING" --key "$WALLET/validator" --netuid "$id" --rounds "$KEEP/rounds" \
+    --cuts-before 2027-01-02T00:00:00+00:00 --pay-nobody ;;
 stop) stop_miners ;;
 *) sed -n '2,13p' "$0"; exit 1 ;;
 esac

@@ -1,0 +1,115 @@
+{
+ "closes_at": "2027-01-01T04:16:32+00:00",
+ "cuts": {
+  "INCD-109288-V": {
+   "area": "TN6 2",
+   "calls": 5,
+   "customers": 1,
+   "estimate": null,
+   "lat": 51.06127,
+   "lon": 0.17787,
+   "network": "ukpn",
+   "reference": "2027-01-01T05:18:00+00:00",
+   "started": "2026-12-31T10:04:11+00:00"
+  },
+  "INCD-656980-Z": {
+   "area": "SS15 5",
+   "calls": 8,
+   "customers": 17,
+   "estimate": "2026-12-31T23:00:00+00:00",
+   "lat": 51.5765,
+   "lon": 0.43902,
+   "network": "ukpn",
+   "reference": "2026-12-31T23:47:00+00:00",
+   "started": "2026-12-31T14:52:47.427000+00:00"
+  },
+  "INCD-656990-Z": {
+   "area": "HA1 4",
+   "calls": 0,
+   "customers": 0,
+   "estimate": null,
+   "lat": 51.58487,
+   "lon": -0.34933,
+   "network": "ukpn",
+   "reference": "2027-01-01T00:57:00+00:00",
+   "started": "2026-12-31T15:39:47.630000+00:00"
+  },
+  "INCD-84928-N": {
+   "area": "W2 4",
+   "calls": 154,
+   "customers": 0,
+   "estimate": null,
+   "lat": 51.51058,
+   "lon": -0.18639,
+   "network": "ukpn",
+   "reference": "2027-02-27T11:24:00+00:00",
+   "started": "2026-12-25T14:39:57+00:00"
+  },
+  "INCD-853479-A": {
+   "area": "Yorkshire",
+   "calls": 1,
+   "customers": 2,
+   "estimate": "2026-12-31T20:00:00+00:00",
+   "lat": 53.8677,
+   "lon": -1.93692,
+   "network": "npg",
+   "reference": "2026-12-31T20:15:00+00:00",
+   "started": "2026-12-31T09:27:00+00:00"
+  },
+  "INCD-853537-A": {
+   "area": "Yorkshire",
+   "calls": 1,
+   "customers": 28,
+   "estimate": "2026-12-31T19:00:00+00:00",
+   "lat": 53.6804,
+   "lon": -1.49657,
+   "network": "npg",
+   "reference": "2026-12-31T23:43:00+00:00",
+   "started": "2026-12-31T11:01:00+00:00"
+  },
+  "INCD-853566-A": {
+   "area": "Yorkshire",
+   "calls": 4,
+   "customers": 4,
+   "estimate": "2026-12-31T22:00:00+00:00",
+   "lat": 53.6878,
+   "lon": -1.49655,
+   "network": "npg",
+   "reference": "2026-12-31T22:00:00+00:00",
+   "started": "2026-12-31T13:09:00+00:00"
+  },
+  "INCD-853600-A": {
+   "area": "Yorkshire",
+   "calls": 97,
+   "customers": 314,
+   "estimate": "2026-12-31T20:25:00+00:00",
+   "lat": 53.5419,
+   "lon": -1.31167,
+   "network": "npg",
+   "reference": "2026-12-31T20:24:00+00:00",
+   "started": "2026-12-31T17:25:00+00:00"
+  },
+  "INCD-853613-A": {
+   "area": "Yorkshire",
+   "calls": 26,
+   "customers": 131,
+   "estimate": "2026-12-31T20:54:00+00:00",
+   "lat": 53.8259,
+   "lon": -1.73139,
+   "network": "npg",
+   "reference": "2026-12-31T20:49:00+00:00",
+   "started": "2026-12-31T17:52:00+00:00"
+  }
+ },
+ "horizon_at": "2027-01-01T03:01:32+00:00",
+ "id": "20261231T190002Z",
+ "locks_at": "2026-12-31T19:01:32+00:00",
+ "miners": [
+  "5EcatWsidnPXidsdpUFQXUzYn9KWAP1yZqNsJbbYZw1LbDRh",
+  "5H4P6uaLaPVLMQN4TqrEjVcHRfb9ENj54vdj3Tp5t7t8KJLP",
+  "5HiWEdHjgMtmb5pWWnoBwcrHWq5qSaRnJquYnziiXgv981ir"
+ ],
+ "opened_at": "2026-12-31T19:00:02+00:00",
+ "reveal_at": "2026-12-31T19:02:02+00:00",
+ "rules": 2
+}

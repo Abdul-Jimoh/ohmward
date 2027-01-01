@@ -23,11 +23,12 @@ Ohmward is a Bittensor subnet. Miners forecast when power cuts that are off now 
 | `data/sample/` | The first 15 hours of the recording, which the two live rounds are scored on. Made by `scripts/bundle.py` |
 | `data/practice/` | The recording to 26 December, 13:24 UTC. The reference and the model were chosen on it |
 | `data/exam/` | The unseen recording the exam was opened on, 26 December to 1 January, copied out after it was opened |
+| `data/testnet/` | The first 64 rounds sealed on testnet, and the recording they are judged by |
 | `data/rounds/` | Rounds that were sealed live. `sealed.json` can be decrypted by anyone |
 
 ## Commands
 
-Python 3.10 to 3.14. The first seven need nothing installed: they use only the standard library.
+Python 3.10 to 3.14. The first eight need nothing installed: they use only the standard library.
 
 ```
 python3 -m ohmward.replay        # past rounds on recorded cuts: example miners, cheats, the company's estimate
@@ -37,6 +38,7 @@ python3 -m ohmward.exam open --recording data/exam   # the exam's result again, 
 python3 -m ohmward.attack        # one owner, many names, over made-up fortnights: share of pay under the old and new rule (about three minutes)
 python3 -m ohmward.exam odds      # how likely the exam is to come out each way, if the model is as good as on data/practice
 python3 -m ohmward.validator score --recording data/sample
+python3 -m ohmward.validator score --rounds data/testnet/rounds --recording data/testnet/recording   # the first 64 testnet rounds
 
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 .venv/bin/python -m pytest -q    # no network needed
@@ -91,6 +93,7 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 | A round that hangs or fails doesn't stop the next hour's, miners that don't answer are restarted, and no other program is ever stopped | `tests/test_hourly.py` |
 | Making the subnet asks before each step, skips what the chain shows as done, waits until names are cheap, and asks again if a price has gone up | `tests/test_subnet.py` |
 | Nothing but the exam reads a folder called london, where the unseen recording is kept: the check is in `timeline.Recording` itself | `tests/test_unseen.py` |
+| Old testnet rounds pay nobody whatever they scored, and rounds about cuts kept for the next test stay sealed | `tests/test_old_rounds.py` |
 | The live rounds' scores | `python3 -m ohmward.validator score --recording data/sample` |
 | How far off the networks' estimates are | `python3 -m ohmward.measure` |
 
@@ -105,7 +108,7 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 - `measure` and the two published rounds take a cut's last end, not the first one that stood for an hour.
 - The two live rounds were made with the first reference and first example miner. Both are in the git history at 1d6852d.
 - `Recording` ends for Northern Powergrid can't be trusted when the recorder was down at the time; `forecast.lives` treats them as "at least this long".
-- On testnet as subnet 808 since 28 December 2026, made with `scripts/testnet.sh make`. Rounds are sealed there by `ohmward/hourly.py`; none has been scored and no weights have been set, because they ask about the same cuts as the exam (`scripts/testnet.sh score` refuses until it has been opened). Their files aren't in the repo until then. Whether 2 test TAO of stake is enough for the weights to count is unknown until the first scoring. The miners publish 127.0.0.2, which testnet accepts and only the author's machine can reach.
+- On testnet as subnet 808 since 28 December 2026, made with `scripts/testnet.sh make`. Rounds are sealed there by `ohmward/hourly.py`. The first 64 are in `data/testnet/rounds` and score the same from `data/testnet/recording` as from the full recording. 18 of them never closed, because the laptop wasn't recording at their closing time. No weights have been set yet; for these rounds `scripts/testnet.sh score` sends them all to uid 0. Later rounds ask about cuts kept for the next test, so they stay sealed and aren't here. Whether 2 test TAO of stake is enough for the weights to count is unknown until the first are sent. The miners publish 127.0.0.2, which testnet accepts and only the author's machine can reach.
 - `subnet.make` can't stop the price of the subnet itself rising in the seconds before the payment lands, and a step the chain accepted but doesn't show yet would be offered again if `make` were re-run at once.
 - `validator open` sends its request to whatever address a miner has published, private ones included.
 - `sealed.json` records the block each fingerprint was in, but those chains ran on the author's machine (the two rounds were on two different local chains, and the first is gone), so it is not independent proof of time.

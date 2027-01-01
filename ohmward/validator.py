@@ -99,9 +99,13 @@ async def open_round(a):
 
 def score(a):
     """Open what can be opened and work out the scoreboard. Needs only the rounds and the recording."""
-    loaded = []
+    loaded, later = [], 0
     for folder in sorted(pathlib.Path(a.rounds).iterdir()):
         if not (folder / "sealed.json").exists():
+            continue
+        if a.cuts_before and any(dt.datetime.fromisoformat(c["started"]) >= a.cuts_before
+                                 for c in json.loads((folder / "round.json").read_text())["cuts"].values()):
+            later += 1
             continue
         if not (folder / "answers.json").exists():
             from bittensor import timelock  # only opening a seal needs the SDK
@@ -111,6 +115,8 @@ def score(a):
                 print(f"round {folder.name} is still sealed")
                 continue
         loaded.append(rounds.load_answers(folder))
+    if later:
+        print(f"{later} round(s) left sealed: they ask about cuts that started after {a.cuts_before:%Y-%m-%d %H:%M} UTC")
     if not loaded:
         raise SystemExit("no rounds to score")
     board = scoring.pay(loaded, rounds.reader(a.recording))
@@ -144,9 +150,10 @@ async def set_weights(a, board):
         graph = await client.subnets.metagraph(a.netuid)
         uid = {n.hotkey: n.uid for n in graph.neurons}
         weights = {uid[h]: m["share"] for h, m in board["miners"].items() if m["share"] and h in uid}
-        weights = weights or {BURN_UID: 1.0}
+        if a.pay_nobody or not weights:
+            weights = {BURN_UID: 1.0}
         chain.must(await client.execute(bt.SetWeights(netuid=a.netuid, weights=weights), chain.key(a.key)), "setting weights")
-        print(f"weights sent to netuid {a.netuid}: {weights}" + ("  (nobody is ahead of the reference by more than luck)" if BURN_UID in weights else ""))
+        print(f"weights sent to netuid {a.netuid}: {weights}" + ("  (these rounds pay nobody, whatever they scored)" if a.pay_nobody else "  (nobody is ahead of the reference by more than luck)" if BURN_UID in weights else ""))
 
 
 def main():
@@ -158,8 +165,12 @@ def main():
     ap.add_argument("--recording", default="data/raw")
     ap.add_argument("--rounds", default="data/rounds")
     ap.add_argument("--lock", type=int, default=90, help="seconds miners have to answer")
+    ap.add_argument("--cuts-before", type=dt.datetime.fromisoformat, help="leave rounds sealed if any of their cuts started at or after this time, with its zone")
+    ap.add_argument("--pay-nobody", action="store_true", help="show the scores, but send all the weight to the owner's slot")
     ap.add_argument("--board", help="write the full scoreboard here")
     a = ap.parse_args()
+    if a.cuts_before and a.cuts_before.tzinfo is None:
+        ap.error("--cuts-before needs a zone, such as +00:00")
     rounds.refuse_unseen(a.recording)
     if a.key:
         from . import chain

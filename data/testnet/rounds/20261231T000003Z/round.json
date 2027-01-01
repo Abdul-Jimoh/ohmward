@@ -1,0 +1,203 @@
+{
+ "closes_at": "2026-12-31T09:16:33+00:00",
+ "cuts": {
+  "INCD-108680-V": {
+   "area": "TN17 3",
+   "calls": 0,
+   "customers": 0,
+   "estimate": "2026-12-30T12:00:00+00:00",
+   "lat": 51.08875,
+   "lon": 0.54974,
+   "network": "ukpn",
+   "reference": "2026-12-31T11:56:00+00:00",
+   "started": "2026-12-30T10:00:00+00:00"
+  },
+  "INCD-109241-V": {
+   "area": "BR6 0",
+   "calls": 4,
+   "customers": 1,
+   "estimate": null,
+   "lat": 51.37749,
+   "lon": 0.09367,
+   "network": "ukpn",
+   "reference": "2027-01-03T16:32:00+00:00",
+   "started": "2026-12-29T14:17:48+00:00"
+  },
+  "INCD-469722-G": {
+   "area": "TN27 9",
+   "calls": 3,
+   "customers": 47,
+   "estimate": "2026-12-31T00:30:00+00:00",
+   "lat": 51.17525,
+   "lon": 0.6708,
+   "network": "ukpn",
+   "reference": "2026-12-31T00:30:00+00:00",
+   "started": "2026-12-23T09:42:48+00:00"
+  },
+  "INCD-474709-G": {
+   "area": "TN34 3",
+   "calls": 0,
+   "customers": 10,
+   "estimate": "2026-12-31T03:00:00+00:00",
+   "lat": 50.86446,
+   "lon": 0.59303,
+   "network": "ukpn",
+   "reference": "2026-12-31T04:07:00+00:00",
+   "started": "2026-12-30T21:40:47.783000+00:00"
+  },
+  "INCD-656757-Z": {
+   "area": "NW4 2;NW4 3",
+   "calls": 2,
+   "customers": 0,
+   "estimate": "2026-12-31T03:00:00+00:00",
+   "lat": null,
+   "lon": null,
+   "network": "ukpn",
+   "reference": "2026-12-31T03:04:00+00:00",
+   "started": "2026-12-30T10:15:00+00:00"
+  },
+  "INCD-656804-Z": {
+   "area": "CB8 7",
+   "calls": 1,
+   "customers": 1,
+   "estimate": "2026-12-31T02:30:00+00:00",
+   "lat": 52.27184,
+   "lon": 0.43941,
+   "network": "ukpn",
+   "reference": "2026-12-31T04:19:00+00:00",
+   "started": "2026-12-30T12:47:00+00:00"
+  },
+  "INCD-656880-Z": {
+   "area": "LU4 9",
+   "calls": 0,
+   "customers": 2,
+   "estimate": null,
+   "lat": 51.91559,
+   "lon": -0.48171,
+   "network": "ukpn",
+   "reference": "2026-12-31T04:24:00+00:00",
+   "started": "2026-12-30T22:17:08.663000+00:00"
+  },
+  "INCD-656882-Z": {
+   "area": "NR3 1",
+   "calls": 3,
+   "customers": 0,
+   "estimate": "2026-12-30T03:00:00+00:00",
+   "lat": 52.63673,
+   "lon": 1.30113,
+   "network": "ukpn",
+   "reference": "2026-12-31T01:13:00+00:00",
+   "started": "2026-12-30T23:09:57.963000+00:00"
+  },
+  "INCD-656885-Z": {
+   "area": "RM1 3",
+   "calls": 0,
+   "customers": 0,
+   "estimate": null,
+   "lat": 51.57909,
+   "lon": 0.18718,
+   "network": "ukpn",
+   "reference": "2026-12-31T02:49:00+00:00",
+   "started": "2026-12-30T23:12:00+00:00"
+  },
+  "INCD-84928-N": {
+   "area": "W2 4",
+   "calls": 149,
+   "customers": 0,
+   "estimate": null,
+   "lat": 51.51058,
+   "lon": -0.18639,
+   "network": "ukpn",
+   "reference": "2027-02-27T11:24:00+00:00",
+   "started": "2026-12-25T14:39:57+00:00"
+  },
+  "INCD-853260-A": {
+   "area": "Yorkshire",
+   "calls": 1,
+   "customers": 11,
+   "estimate": "2026-12-31T02:30:00+00:00",
+   "lat": 53.814,
+   "lon": -1.59136,
+   "network": "npg",
+   "reference": "2026-12-31T02:50:00+00:00",
+   "started": "2026-12-30T11:05:00+00:00"
+  },
+  "INCD-853320-A": {
+   "area": "Yorkshire",
+   "calls": 22,
+   "customers": 7,
+   "estimate": "2026-12-31T01:00:00+00:00",
+   "lat": 53.7497,
+   "lon": -2.02277,
+   "network": "npg",
+   "reference": "2026-12-31T01:20:00+00:00",
+   "started": "2026-12-30T13:34:00+00:00"
+  },
+  "INCD-853376-A": {
+   "area": "Yorkshire",
+   "calls": 1,
+   "customers": 14,
+   "estimate": null,
+   "lat": 53.8842,
+   "lon": -1.7415,
+   "network": "npg",
+   "reference": "2026-12-31T03:12:00+00:00",
+   "started": "2026-12-30T17:41:00+00:00"
+  },
+  "INCD-853388-A": {
+   "area": "Yorkshire",
+   "calls": 63,
+   "customers": 125,
+   "estimate": "2026-12-31T04:00:00+00:00",
+   "lat": 53.6973,
+   "lon": -1.62967,
+   "network": "npg",
+   "reference": "2026-12-31T03:50:00+00:00",
+   "started": "2026-12-30T19:08:00+00:00"
+  },
+  "INCD-853401-A": {
+   "area": "North East",
+   "calls": 11,
+   "customers": 30,
+   "estimate": "2026-12-31T05:00:00+00:00",
+   "lat": 54.836,
+   "lon": -1.63099,
+   "network": "npg",
+   "reference": "2026-12-31T04:59:00+00:00",
+   "started": "2026-12-30T21:05:00+00:00"
+  },
+  "INCD-853408-A": {
+   "area": "North East",
+   "calls": 2,
+   "customers": 43,
+   "estimate": null,
+   "lat": 54.0091,
+   "lon": -1.46797,
+   "network": "npg",
+   "reference": "2026-12-31T03:44:00+00:00",
+   "started": "2026-12-30T23:35:00+00:00"
+  },
+  "INCD-853414-A": {
+   "area": "North East",
+   "calls": 16,
+   "customers": 1513,
+   "estimate": "2026-12-31T01:24:00+00:00",
+   "lat": 54.5456,
+   "lon": -1.47291,
+   "network": "npg",
+   "reference": "2026-12-31T01:09:00+00:00",
+   "started": "2026-12-30T23:53:00+00:00"
+  }
+ },
+ "horizon_at": "2026-12-31T08:01:33+00:00",
+ "id": "20261231T000003Z",
+ "locks_at": "2026-12-31T00:01:33+00:00",
+ "miners": [
+  "5EcatWsidnPXidsdpUFQXUzYn9KWAP1yZqNsJbbYZw1LbDRh",
+  "5H4P6uaLaPVLMQN4TqrEjVcHRfb9ENj54vdj3Tp5t7t8KJLP",
+  "5HiWEdHjgMtmb5pWWnoBwcrHWq5qSaRnJquYnziiXgv981ir"
+ ],
+ "opened_at": "2026-12-31T00:00:03+00:00",
+ "reveal_at": "2026-12-31T00:02:03+00:00",
+ "rules": 2
+}
