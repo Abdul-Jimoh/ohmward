@@ -125,7 +125,7 @@ async def main_(a):
                 folder = pathlib.Path(source)
                 wanted = [d.name for d in sorted((folder / "rounds").iterdir()) if ROUND_ID.fullmatch(d.name)]
                 wanted = wanted if a.round == "all" else [a.round] if a.round else wanted[-1:]
-            bad, judged = 0, []
+            bad, unsure, judged = 0, 0, []
             recording = Recording(a.recording or folder / "recording")
             for name in wanted:
                 round_, sealed = (json.loads((folder / "rounds" / name / f).read_text()) for f in FILES)
@@ -137,13 +137,14 @@ async def main_(a):
                     raise SystemExit(f"round {name}: its answers are sealed until {opens:%H:%M:%S} UTC on {opens:%d %B}. Nobody can read them before")
                 doubts = round3.doubts(round_, recording)
                 honest = {c for c, why in doubts.items() if a.recording and why in (round3.START, round3.UNSEEN)}  # one of the two may have been down
+                unsure += len(honest)
                 for c in sorted(honest):
                     print(f"{c}: {doubts[c]} in your recording. That happens when one of the two recorders was down as the cut began")
                 wrong = [f"{c}: the recording doesn't show what the list says: {why}" for c, why in doubts.items() if c not in honest]
                 held = await fingerprints(client, a.netuid, round_, sealed)
                 failed = [f"{h[:8]} {why}" for h, why in held if why]
                 bad += len(wrong) + len(failed)
-                print(f"round {name}: {len(round_['cuts'])} cuts. The company's chances match the table, and the list {'matches the recording' if not wrong else 'DOES NOT MATCH THE RECORDING'}; "
+                print(f"round {name}: {len(round_['cuts'])} cuts. The company's chances match the table, and the list {'DOES NOT MATCH THE RECORDING' if wrong else 'matches the recording' + (f' but for {len(honest)} cut(s) it cannot confirm' if honest else '')}; "
                       f"{len(held) - len(failed)} of {len(held)} fingerprints were on chain before the lock", *wrong, *failed, sep="\n  " if wrong or failed else "")
                 with tempfile.TemporaryDirectory() as t:
                     for f in FILES:
@@ -160,7 +161,8 @@ async def main_(a):
                 same = theirs["miners"] == board
                 bad += not same
                 print("the validator's own scoreboard", "is the same" if same else "IS DIFFERENT")
-        print("\nEVERYTHING CHECKS OUT" if not bad else f"\n{bad} THING(S) DON'T CHECK OUT")
+        print(f"\n{bad} THING(S) DON'T CHECK OUT" if bad else f"\n{unsure} CUT(S) COULDN'T BE CONFIRMED by your recording. The rest checks out" if unsure
+              else "\nEVERYTHING CHECKS OUT")
         return bad
 
 

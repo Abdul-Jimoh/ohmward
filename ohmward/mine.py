@@ -33,7 +33,8 @@ from .serve import SLACK, get_json, now, say
 NETUID = 808
 LOOK = 5           # seconds between looks for a new round
 TRIES = 3          # times to send an answer to one round, if it is refused or the chain is slow
-LONGEST = 30       # seconds to put one answer on chain and have it accepted
+ON_CHAIN = 75      # seconds to wait for a fingerprint to be final on chain. Testnet took 33 to 45
+LONGEST = 25       # seconds a validator may take to accept an answer
 REST = 600         # seconds to leave a validator alone that took longer, so that it can't use up everybody else's rounds
 MOST = 0.1         # test TAO we agree to pay for a place on the subnet
 FAUCET = "Test TAO is free: ask in the Bittensor community's Discord, or open an issue at github.com/Abdul-Jimoh/ohmward with your address."
@@ -96,13 +97,20 @@ async def fetch(http, url, validator):
     return round_
 
 
+class TooSlow(Exception):
+    """The validator hung. A slow chain isn't its fault and doesn't raise this."""
+
+
 async def take_part(client, http, hotkey, netuid, model, url, validator, round_):
     given = answers(model, round_)
     sealed = timelock.encrypt(round3.payload(round_, hotkey.ss58_address, given), reveal_at=round_["reveal_at"]).hex()
-    await chain.publish_note(client, netuid, hotkey, chain.note(round_["id"], sealed))
+    await asyncio.wait_for(chain.publish_note(client, netuid, hotkey, chain.note(round_["id"], sealed)), ON_CHAIN)
     content = json.dumps({"round": round_["id"], "sealed": sealed}).encode()
     headers = bt.http_auth.sign(hotkey, method="POST", path="/answer", body=content, receiver_ss58=validator)
-    r = await http.post(f"{url}/answer", content=content, headers=headers)
+    try:
+        r = await asyncio.wait_for(http.post(f"{url}/answer", content=content, headers=headers), LONGEST)
+    except (asyncio.TimeoutError, httpx.TimeoutException):
+        raise TooSlow("took too long to accept an answer, so it is left alone for ten minutes")
     if r.status_code != 200:
         raise ValueError(f"refused: {r.text[:200]}")
     say(f"{round_['id']}: answered {len(given)} of {len(round_['cuts'])} cuts, sealed until {round_['reveal_at'][11:19]} UTC")
@@ -120,8 +128,8 @@ async def mine(hotkey, netuid, network, model, url=None, once=False):
                 tried[validator, round_["id"]] += 1
                 async with one_at_a_time:  # the chain keeps one fingerprint for each miner
                     try:
-                        await asyncio.wait_for(take_part(client, http, hotkey, netuid, model, url or address, validator, round_), LONGEST)
-                    except (asyncio.TimeoutError, httpx.TimeoutException):
+                        await take_part(client, http, hotkey, netuid, model, url or address, validator, round_)
+                    except TooSlow:
                         resting[validator] = time.monotonic() + REST
                         raise
                 done[validator] = round_["id"]
@@ -135,7 +143,7 @@ async def mine(hotkey, netuid, network, model, url=None, once=False):
 
     while True:
         try:
-            async with bt.Subtensor(network) as client, httpx.AsyncClient(timeout=20) as http:
+            async with bt.Subtensor(network) as client, httpx.AsyncClient(timeout=LONGEST + 5) as http:
                 known, looked = await validators(client, netuid), dt.datetime.now()
                 if not known:
                     say("no validator has published an address yet; looking again every minute")

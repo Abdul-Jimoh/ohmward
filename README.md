@@ -133,7 +133,7 @@ UK Power Networks publishes a restoration time. Northern Powergrid changes a sta
 
 ### The first test on unseen cuts
 
-From 26 December a second recorder ran in London, and nobody looked at how its cuts ended. What would count as a pass was written down first, at the top of [exam.py](ohmward/exam.py), and the model was frozen. We opened it once, on 1 January, with 403 settled cuts. 174 had lasted over three hours and 114 over six.
+From 26 December a second recorder ran in London, and nobody looked at how its cuts ended. What would count as a pass was written down first, at the top of [exam.py](ohmward/exam.py), and the model was frozen. We opened it once, on 1 January, with 403 settled cuts. Counting those we could ask about in time, settled or not, 174 had lasted over three hours and 114 over six.
 
 | | Company's estimate | Reference | Our model | |
 |---|---|---|---|---|

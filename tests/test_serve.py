@@ -397,6 +397,17 @@ def test_a_validator_that_never_answers_doesnt_use_up_the_others_rounds(world, m
     assert len(sent) == 1 and MINER.ss58_address in world.v.given  # the bad one is left alone after its first go
 
 
+def test_a_slow_chain_isnt_held_against_the_validator(world, monkeypatch):
+    """On testnet a fingerprint takes longer to be final than a validator may take to answer. Here both are 100 times faster."""
+    async def publish(client, netuid, hotkey, text):
+        await asyncio.sleep(0.45)
+        client.notes[hotkey.ss58_address] = SimpleNamespace(data=text, block=7)
+    monkeypatch.setattr(chain, "publish_note", publish)
+    monkeypatch.setattr(mine, "LONGEST", mine.LONGEST / 100)
+    monkeypatch.setattr(mine, "ON_CHAIN", mine.ON_CHAIN / 100)
+    assert take_part(world) and MINER.ss58_address in world.v.given
+
+
 def test_a_miner_wont_seal_to_a_time_that_lets_its_answer_be_read_early(world):
     honest = world.v.open
     opened = dt.datetime.fromisoformat(honest["opened_at"])
