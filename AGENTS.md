@@ -1,20 +1,36 @@
 # Map of this repo
 
-Ohmward is a Bittensor subnet. Miners forecast when power cuts that are off now will end; the power companies' own feeds settle who was right.
+Ohmward is a Bittensor subnet. Miners say whether a power cut that is off now will last beyond 3, 4 and 6 hours; the power companies' own feeds settle who was right.
+
+A round's `rules` number says what was asked and how it is paid. 1: two rounds on a local chain, "when will it end?". 2: the testnet rounds so far, the same question with a stricter pay rule. 3: "will it last?", the question the README describes. It has run on a local chain and not on testnet yet.
 
 ## Where things are
 
 | Path | What it is |
 |---|---|
 | `recorder/record.py` | Polls three UK power-cut feeds every 3 minutes, writes one line per change to `data/raw/` |
+| **Rules 3: "will it last?"** | |
+| `ohmward/lasting.py`, `reference.json` | The question, the score (5 to 3 against a false "back soon"), and the company's estimate as a chance |
+| `ohmward/pay.py` | The pay rule, and the one that was turned down |
+| `ohmward/round3.py` | The round's list, answers, outcomes and scoreboard |
+| `ohmward/serve.py` | The validator: runs by itself, or follows and checks another one (`--follow`) |
+| `ohmward/mine.py`, `scripts/mine.sh` | The miner: fetches lists and sends sealed answers, so it needs no open port |
+| `ohmward/longcut.py`, `longcut.json` | The example miner's model. It reads what caused the cut |
+| `ohmward/check.py` | Recheck any round of any rules |
+| `ohmward/attack3.py` | One owner under many names, through the real pay code, under both pay rules |
+| `ohmward/early.py` | How old a cut must be before an answer is any use |
+| `ohmward/exam2.py` | The next test on unseen cuts. Its pass rule is in its docstring; everything it uses is frozen |
+| `scripts/server.sh` | A validator, its recorder and example miners on a small server |
+| `JUDGING.md` | Each judging criterion, with links |
+| **Both, and rules 1 and 2: "when will it end?"** | |
 | `ohmward/timeline.py` | Raw lines to one timeline per cut. The rules for "ended" and "can't tell" are in its docstring |
 | `ohmward/forecast.py` | The published reference forecast, and the chances given to the reference and the company in the exam |
 | `ohmward/model.py` | The example miner's model: when a cut ends, and whether it lasts beyond 3 and 6 hours |
 | `ohmward/exam.py` | The test on unseen cuts. The pass rule is in its docstring and in `verdict()` |
 | `ohmward/scoring.py` | The pay rule. A pure function of rounds, answers and recording |
 | `ohmward/rounds.py` | Round files, sealing and opening answers (timelock encryption, public drand beacon) |
-| `ohmward/miner.py` | FastAPI miner: signed requests in, sealed answers out, fingerprint on chain |
-| `ohmward/validator.py` | `open` a round, `score` rounds, set weights |
+| `ohmward/miner.py` | Rules 1 and 2. FastAPI miner: signed requests in, sealed answers out, fingerprint on chain |
+| `ohmward/validator.py` | Rules 1 and 2. `open` a round, `score` rounds, set weights |
 | `ohmward/chain.py`, `ohmward/subnet.py`, `ohmward/localnet.py` | Chain calls; the steps that make a subnet and fill it; the same steps on a local chain |
 | `scripts/local.sh`, `scripts/testnet.sh` | Run a subnet on a local chain, or on testnet |
 | `ohmward/hourly.py` | Seals a round on testnet every hour, restarting miners that have died or don't answer |
@@ -28,9 +44,14 @@ Ohmward is a Bittensor subnet. Miners forecast when power cuts that are off now 
 
 ## Commands
 
-Python 3.10 to 3.14. The first eight need nothing installed: they use only the standard library.
+Python 3.10 to 3.14. Those starting with `python3` need nothing installed: they use only the standard library.
 
 ```
+python3 -m ohmward.early         # how old a cut must be before an answer is any use (twenty seconds)
+python3 -m ohmward.longcut       # fit the example miner again, and test it on cuts left out (twenty seconds)
+python3 -m ohmward.lasting       # work out the company's table again and compare it with reference.json
+python3 -m ohmward.attack3 quick # cheats against the pay rule (a minute; without "quick", ten)
+python3 -m ohmward.exam2 odds    # how likely the next test is to come out each way
 python3 -m ohmward.replay        # past rounds on recorded cuts: example miners, cheats, the company's estimate
 python3 -m ohmward.measure       # how far off the networks' own estimates are
 python3 -m ohmward.exam practice # the model against the company's estimate and the reference, on held-out parts of data/practice
@@ -42,10 +63,11 @@ python3 -m ohmward.validator score --rounds data/testnet/rounds --recording data
 
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 .venv/bin/python -m pytest -q    # no network needed
-scripts/local.sh up              # local chain (Docker), subnet, three miners
-scripts/local.sh round           # needs recorder/record.py running
-scripts/local.sh score
-scripts/local.sh pause           # stop the chain but keep its blocks; "up" carries on
+.venv/bin/python -m ohmward.check 20261230T090004Z   # recheck a testnet round from the chain up (reads testnet)
+scripts/mine.sh                  # mine on testnet: makes a wallet, asks before spending test TAO
+scripts/local.sh up              # local chain (Docker), subnet, validator, three miners
+scripts/local.sh second          # a second validator that checks the first
+scripts/local.sh log
 scripts/local.sh down
 
 scripts/testnet.sh check         # reads testnet only, but needs a wallet called ohmward (or WALLET=name)
@@ -53,7 +75,25 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 
 ## README claims and what shows them
 
-| Claim | Check |
+| Claim, rules 3 | Check |
+|---|---|
+| Repeating the company's estimate earns exactly nothing; so does a blank | `tests/test_lasting.py::test_repeating_the_companys_estimate_is_the_reference_whatever_it_says`, `tests/test_pay.py::test_repeating_the_reference_and_saying_nothing_both_earn_nothing_and_cost_nothing` |
+| The honest chance is the best answer; a sure, wrong "back soon" costs 5 for every 3 of a sure, wrong "it will last" | `tests/test_lasting.py::test_your_honest_chance_is_the_best_answer`, `::test_a_sure_wrong_back_soon_costs_5_for_every_3_of_a_sure_wrong_it_will_last` |
+| The company's table comes from the published recordings | `::test_the_published_table_comes_from_the_published_recordings`, `python3 -m ohmward.lasting` |
+| Nobody is paid before seven days and nine cuts | `tests/test_pay.py::test_six_days_are_never_enough_and_seven_equal_ones_are`, `::test_eight_cuts_are_never_enough` |
+| A miner is paid for what it adds to those ranked above it; same answers share; the rest goes to the owner's slot | `::test_second_place_is_paid_for_what_it_takes_off_the_average_above_it`, `::test_miners_who_give_the_same_answers_share_one_payment`, `::test_what_nobody_earned_goes_to_nobody`, `tests/test_serve.py::test_what_nobody_earned_goes_to_the_owners_slot` |
+| The attack table, and the pay that grows with proof | `python3 -m ohmward.attack3` |
+| A miner needs no open port, and nobody can open its answer early | `tests/test_serve.py::test_a_miner_needs_no_open_port_and_nobody_can_open_its_answer_early` |
+| Late, altered, mistimed, unsigned or junk answers are refused | `::test_what_makes_an_answer_not_count`, `::test_only_registered_miners_who_signed_this_request_for_this_validator`, `::test_junk_is_refused` |
+| A round every hour, and one for each new cut in between | `::test_it_asks_about_everything_once_an_hour_and_new_cuts_in_between` |
+| A second validator looks up every fingerprint itself | `::test_a_second_validator_trusts_no_fingerprint_it_hasnt_looked_up` |
+| Rechecking catches an altered answer or a wrong company's chance | `tests/test_check.py`, `tests/test_round3.py::test_the_list_holds_what_a_miner_needs_and_only_lines_still_ahead` |
+| When it is too early to say | `python3 -m ohmward.early`, `tests/test_early.py` |
+| The new miner on cuts left out | `python3 -m ohmward.longcut` |
+| The next test won't open early or with anything changed | `tests/test_exam2.py` |
+| The recorder keeps the time a cut was first marked restored | `tests/test_recorder.py` |
+
+| Claim, rules 1 and 2 | Check |
 |---|---|
 | Repeating the reference earns nothing | `tests/test_scoring.py::test_matching_the_reference_earns_nothing` |
 | Skipping cuts is worse than repeating the reference | `::test_skipping_a_cut_costs_more_than_copying_the_reference` |
@@ -99,7 +139,22 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 
 ## Known limits
 
-- A local chain paused for hours falls behind the drand beacon and can't reveal weights for a long time. Run `scripts/local.sh down` and `up` before `score`.
+Rules 3:
+
+- It has not run on testnet. Every miner and validator so far is the author's.
+- With no good miner there, 20 names with no model that mix the company's estimate with how long past cuts lasted take 17% (+-15) of the pay, 25% (+-18) if those behind are replaced daily. In stormy weeks they take 17% (+-15) with the example miner there too, and 21% (+-15) when storms last three days.
+- In simulated stormy weeks the example miner passes the luck test in few runs, so it earns about 4% there.
+- `attack3`'s owners are made up, and it draws again from the cuts in `data/practice` and `data/exam`, nine days.
+- `longcut.py`'s form was chosen on the same cuts its figures come from. Each cut's forecast is made without that cut's block of time, but the choice of what to read wasn't.
+- `early`: at the ages where the 3 and 4 hour answers are useful, the miner never says "won't last". In the first 90 minutes "won't last beyond 6 hours" is right about as often as it is true of all cuts.
+- The live rounds will ask about cuts the next test is also on. The miner, the score and the rule were frozen before any of them began (`exam2.FROZEN`), so live scores can't change them.
+- A validator accepts answers over plain HTTP. Lists and answers are signed and answers are sealed, so a listener learns only who answered and when.
+- Rechecking reads the chain at old blocks. Testnet's public endpoint still answered for 18 December when tried on 1 January; how long it keeps them isn't ours to promise.
+- A validator stopped in the middle of a round closes it with no answers.
+
+Rules 1 and 2:
+
+- A local chain paused for hours falls behind the drand beacon and can't reveal weights for a long time. Run `scripts/local.sh down` and then `up`.
 - On the unseen cuts (403 settled, opened once on 1 January 2027) the company's own estimate beat both the model and the reference on the end time: 140.4, 142.7 and 145.2 minutes off. The model passed on long cuts, clearly at 6 hours and thinly at 3.
 - The reference is weaker than the company's estimate there, so it has to be replaced before anyone is paid. Repeating the estimate in hourly rounds on those cuts would have been 1.9 minutes ahead, 0.6 times chance, where 3 is needed.
 - No example miner clearly beats the reference on the end time: +2.8 minutes in the default replay, +1.1 with `--horizon 240 --every 30`, and 0.7 worse in `exam practice`.
@@ -127,5 +182,5 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 - A cut listed as off at the horizon, then published as restored just before it, then lost in a recording gap, then off again counts as "outlasted" where "can't tell" would be right. The window is a few minutes.
 - `score` counts every round in the folder. Nothing drops old rounds, so a miner that leaves keeps its share until they are removed.
 - `Cut.counts` accepts 3 calls in place of 3 confirmed customers at Northern Powergrid, and repeat calls add up in the feed (INCD-852057-A: 2 customers, 4 calls), so one person ringing three times may be enough. The two published rounds are scored by the older rule, which counts predicted customers.
-- In `test_exchange.py` the chain is faked; signatures and sealing are real. The real path is `scripts/local.sh`.
+- In `test_exchange.py` the chain is faked; signatures and sealing are real. The real path is `scripts/testnet.sh`; `scripts/local.sh` now runs rules 3.
 - `data/rounds/*/answers.json` is a convenience copy. Delete it and `score` decrypts `sealed.json` again (needs the SDK and internet access).

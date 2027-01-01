@@ -4,25 +4,27 @@ One Thursday in July 2026 the power went off at a small café in Sheffield, at h
 
 A closed fridge keeps food safe for [about four hours](https://www.food.gov.uk/safety-hygiene/food-safety-in-a-power-cut-advice-for-consumers). So anyone who sells fresh food has one question when the lights go out: **is this going to be a long one?** If it is, the stock has to move now.
 
-**Ohmward is being built to answer that.** It is a Bittensor subnet: miners compete to forecast real power cuts while they are still going on, their answers are sealed before anyone can know, and the power companies' own records decide who was right.
+**Ohmward answers that.** It is a Bittensor subnet: miners compete to say whether a real power cut will last beyond 3, 4 and 6 hours, while it is still going on. Their answers are sealed before anyone can know, and the power companies' own records decide who was right.
 
-On 403 cuts nobody had looked at, our model told the long cuts from the short ones better than the power company's estimate did. It was **not** better at saying when the power would come back. [Both results are below](#the-test-on-unseen-cuts).
+On 403 cuts nobody had looked at, our model told the long cuts from the short ones better than the power company's estimate did, by a little. It was **not** better at saying when the power would come back. [Both results are below](#the-first-test-on-unseen-cuts).
 
-*Built for the 2026 Bittensor Global Hackathon, Track 1. It is live on Bittensor's test network as subnet **808**, where it has sealed rounds since 28 December. No miner has earned pay under today's rule yet: [here is why](#what-can-still-be-cheated).*
+*Built for the 2026 Bittensor Global Hackathon, Track 1. It is live on Bittensor's test network as subnet **808**, where it has sealed rounds since 28 December. Those rounds asked when a cut would end. The question on this page has run on a local chain and goes onto testnet next. No miner has earned pay on testnet yet: [here is why](#nobody-has-been-paid-on-testnet-yet).*
 
 ![A round being sealed: 21 real power cuts, three miners](docs/round.png)
+
+*A round from 25 December, when we still asked for the end time.*
 
 ## Try it in one minute
 
 You need Python 3.10 or newer. Nothing to install, no wallet, no sign-up.
 
 ```
-python3 -m ohmward.replay     # real power cuts, replayed: example miners, cheats, and the company's own estimate
-python3 -m ohmward.measure    # how far off the power companies' own estimates were
-python3 -m ohmward.exam practice    # our model against the company's estimate, on the recording it was chosen on
+python3 -m ohmward.early                            # how old must a cut be before our answer is any use?
+python3 -m ohmward.exam open --recording data/exam  # the first test on unseen cuts, worked out again
+python3 -m ohmward.attack3 quick                    # cheats against the pay rule: one owner, twenty names
 ```
 
-Then check a round that was sealed live, from the encrypted answers up: [Check our live rounds](#check-our-live-rounds).
+Then [check a live round](#check-any-round-yourself), from the encrypted answers up, or [mine](#mine-with-one-command). How this meets each judging criterion, with links: [JUDGING.md](JUDGING.md).
 
 ## The problem
 
@@ -47,65 +49,79 @@ Phone networks, cold stores and generator-hire firms face the same choice. We ha
 ## How it works
 
 1. **Record.** A recorder reads three UK power-cut feeds every three minutes and keeps every version.
-2. **Ask.** The validator publishes every cut that is off now, with a *reference forecast* beside each. It looks at past cuts that had already lasted as long as this one, and moves the company's estimate by how far off it usually was from there. With no estimate to go on, it uses how much longer those cuts usually ran.
-3. **Seal.** Each miner has 90 seconds to answer for the whole list. Answers are encrypted until a set time against [drand](https://drand.love), a public clock nobody controls, and each one's fingerprint goes on chain. Until then nobody else can read them, not even the validator.
-4. **Settle.** Forecasts look eight hours ahead. The round closes 75 minutes after that, once restored cuts have had time to reopen, and the companies' records say when each cut ended.
-5. **Pay.** *Each day, miners are ranked by how much closer they came than the reference. Each is paid for the minutes they take off the average answer of those ranked above them, and miners who give the same answers share one payment. Nobody is paid until their lead over the reference is clearly bigger than luck.* The first in the ranking is measured against the reference itself. "Clearly bigger" means two things: three times what chance would typically give, counting cut by cut, and two and a half times counting day by day. That takes at least nine different cuts and seven days.
+2. **Ask.** Once an hour the validator publishes every cut that is off, and between hours it asks about each new cut within minutes of it appearing. Beside each cut is the chance that the *company's own estimate* gives for 3, 4 and 6 hours. This comes from [a fixed table](ohmward/reference.json): how often past cuts of the same age went on past the line when the company was saying the same thing.
+3. **Seal.** Miners fetch the list, so they need no server and no open port. They have 90 seconds to send back a chance for each line, or "too early to say". Answers are encrypted until a set time against [drand](https://drand.love), a public clock nobody controls, and each one's fingerprint goes on chain. Until then nobody else can read them, not even the validator.
+4. **Settle.** The companies' records say which cuts lasted. A round closes about seven hours after it opens.
+5. **Pay.** *Each day, miners are ranked by how much better their answers were than the company's estimate. Each is paid for what it adds to the average answer of those ranked above it, and miners who give the same answers share one payment. Nobody is paid until their lead is clearly bigger than luck.* "Clearly bigger" means two things: three times what chance would typically give, counting cut by cut, and two and a half times counting day by day. That takes at least nine different cuts and seven days. What nobody has earned goes to the subnet owner's slot, which is the network's way of paying nobody.
+
+**A false "back soon" costs more than a false "it will last".** One loses the stock, the other a van hire. Being sure and wrong costs 5 in the first case for every 3 in the second. Giving your honest chance is still always the best you can do.
+
+**Repeating the company's estimate earns exactly nothing**, because that is what miners are measured against. So does leaving a cut blank, saying "too early", or missing a round.
+
+### When is it too early to say?
+
+"Too early to say" is a real answer. We only say a cut will last, or won't, when the model is at least 70% sure. On recorded cuts that were left out while it learned:
+
+| Will it last beyond... | Age of the cut | We give an answer for | Right | Always saying "it will last" |
+|---|---|---|---|---|
+| 3 hours | 90 minutes to 2 hours | 26% of cuts | 79% | 65% |
+| | 2 to 2½ hours | 78% | 82% | 77% |
+| 4 hours | 2 to 2½ hours | 29% | 85% | 61% |
+| | 2½ to 3 hours | 57% | 83% | 73% |
+| | 3 to 3½ hours | 83% | 88% | 83% |
+| 6 hours | 3 to 3½ hours | 36% | 82% | 61% |
+| | 3½ to 4 hours | 50% | 87% | 68% |
+| | 4 to 5 hours | 74% | 85% | 78% |
+
+*The whole table, with the company's estimate held to the same bar:* `python3 -m ohmward.early`
+
+- **For a fridge's four hours, the answer starts to be useful about two hours in,** and by two and a half we can say something about more than half of cuts. That leaves an hour and a half to move the stock.
+- **At those ages the answer is nearly always "it will last".** We are almost never sure that a cut will be over in time.
+- **In the first hour and a half we have nothing useful to say.** We do say "won't last beyond 6 hours" about most new cuts and are right three times in four, but three in four is simply how many don't.
+- The model's form was chosen on these same cuts, so new ones may come out worse.
 
 ### What stops cheating
 
 | Trick | What happens |
 |---|---|
-| Repeat the reference | Earns nothing |
-| Answer only the easy cuts | Each blank costs 60 minutes, so it is worse than repeating the reference |
+| Repeat the company's estimate | Earns exactly nothing |
+| Answer only the easy cuts | Gains are added up, not averaged, so answering less never helps |
 | Copy another miner | Their answer is sealed until the round has locked, and a sealed answer names its miner and round |
-| Run the same model under many names | A name is paid only for what it adds to those ranked above it, so near-copies earn almost nothing. **Not solved** for names that differ more: see [What can still be cheated](#what-can-still-be-cheated) |
-| Let the names take turns, so that some meet only good rounds | Once a miner has been asked, a round it misses counts as repeating the reference. In our simulation this earns nothing, in a storm too. New names that join one after another, with only the lucky ones kept, gain a little: see [What can still be cheated](#what-can-still-be-cheated) |
-| Enter many random guesses and hope | A lucky day isn't enough: the lead has to be clearly bigger than chance over many cuts and at least seven days. In our simulation 20 names of random guesses earn nothing, even if the losing ones are replaced every day. **Not solved** while miners are weak: a small fixed correction to the reference can win, under one name or many: see [What can still be cheated](#what-can-still-be-cheated) |
-| Always say "soon" or "late" | A round pays only once it closes, so long cuts can't be left out. Said about every cut, under one name, both lose to the reference on the 40-hour recording, by far in our eight-hour rounds. In four-hour rounds "late" loses by only 7 minutes there and is 1.6 minutes ahead on the first 15 hours alone, which is one reason we use eight |
-| Phone in a fake fault | Cuts with fewer than 3 customers don't count. Northern Powergrid also lists customers it only predicts are off, dozens from a single call, so there a cut needs 3 confirmed customers or 3 calls too. **Not solved:** repeat calls add up (we saw 4 calls about a cut with 2 customers), so one person could ring three times: see [What can still be cheated](#what-can-still-be-cheated). UK Power Networks doesn't say whether its counts are confirmed |
+| Run the same model under many names | A name is paid only for what it adds to those ranked above it |
+| Let the names take turns, or keep adding new ones | A missed round counts as repeating the estimate, and every name has to pass the luck test by itself |
+| Enter many random guesses and hope | A lucky day isn't enough: the lead must be clearly bigger than chance over many cuts and at least seven days |
+| Phone in a fake fault | Cuts with fewer than 3 customers don't count. Northern Powergrid also lists customers it only predicts are off, so there a cut needs 3 confirmed customers or 3 calls too. **Not solved:** see below |
 | Edit an answer after the lock | It no longer matches its fingerprint on chain |
+| A validator that lies | Anyone can [recheck a round](#check-any-round-yourself), and a second validator does so with its own recording |
 
 ### What can still be cheated
 
-We put made-up miners through the real pay code: three owners, one better than the next, and one of them entering under many names. In other runs an owner with no model at all plays against our real example miner. Each run is two weeks of hourly rounds, made by drawing again from the real cuts of our 40-hour recording. "Stormy" means we made each day's cuts behave alike. That owner's share of the pay:
+We put made-up owners through the real pay code: two weeks of hourly rounds, made by drawing again from the cuts in our recordings. This is the share of the pay one owner wins with 20 names. Beside it is the rule we tried instead, **pay that grows with proof**: a small share from two thirds of the way to proven, rising to full pay.
 
-| | Old rule | New rule |
+| Owner | Nothing until proven (our rule) | Grows with proof |
 |---|---|---|
-| Best owner, 1 name | 41% | 83% |
-| Best owner, 20 names, each answer moved 45 minutes either way | 74% | **91%** |
-| Second owner, 1 name | 33% | 19% |
-| Second owner, 20 names, each answer moved 45 minutes either way | 65% | **39%** |
-| Second owner, 20 names, taking turns | 91% | 0% |
-| Weakest owner, 1 name | 27% | 2% |
-| Weakest owner, 20 names, taking turns | 87% | 0% |
-| No model, 20 names of random guesses, all new every day | 96% | 0% |
-| No model, 20 names, each with its own fixed shift of the reference | 29% | **17%** |
-| The same over four weeks instead of two | 12% | **30%** |
-| No model, 1 name: the reference plus 10 minutes when it is under 150 minutes away | 30% | **76%** |
-| The same over four weeks instead of two | 17% | **44%** |
-| Stormy: second owner, 1 name | 33% | 9% |
-| Stormy: second owner, 20 names, each answer moved 45 minutes either way | 57% | **25%** |
-| Stormy: second owner, 20 new names a day, joining one after another | 93% | 0% |
-| Stormy: the same, but only the names that are behind are replaced each day | 40% | 14% |
-| Stormy: no model, 20 new names a day, each with its own fixed shift | 99% | 0% |
-| Stormy: the same, but only the names that are behind are replaced each day | 87% | **8%** |
-| The same, when each storm lasts three days | 59% | **21%** |
+| No model, random guesses or always "late" or "soon" | 0% | 0% |
+| No model, each name shifts the estimate by its own fixed amount, our example miner also there | 0% | 0 to 1% |
+| The same, nobody else there | 4% | **18%** |
+| The same, names that are behind replaced every day | 4% | **24%** |
+| No model, each name mixes in how long past cuts lasted, our example miner also there | 1% | 2% |
+| The same, nobody else there | **17%** | **29%** |
+| The same, names that are behind replaced every day | **25%** | **41%** |
+| Stormy weeks, our example miner also there: fixed shifts | 0 to 1% | 1% |
+| The same, mixing in past cuts | **17%** | **16%** |
+| Storms that last three days, our example miner also there: fixed shifts | 7 to 10% | 12 to 23% |
+| The same, mixing in past cuts | **21%** | **26%** |
+| Second-best of three owners with a model: 1 name, then 20 | 2%, then 5% | 2%, then 5% |
 
-*`python3 -m ohmward.attack`, 24 runs. The new column is good to about 5 points, except the rows with no model that aren't 0%, which are good to 11 to 19 points.*
+*`python3 -m ohmward.attack3`, 24 runs, about ten minutes. Figures above 3% are good to between 2 and 18 points; the command prints each one's range.*
 
-- **A good model still gains from extra names whose answers differ.** The average of several slightly different answers from a good model is a bit better than any one of them, and each name is paid for its part.
-- **While miners are weak, a trivial correction can take most of the pay.** The luck test asks how steady a lead is, not how big. One name that says "the reference, plus 10 minutes" for cuts expected back soon is only a little ahead, but steadily, so it passes in every simulated run. Our example miner's bigger, bumpier lead passes in about a quarter of the two-week runs and just over half of the four-week ones, which is why the constant's share falls with time. We picked those 10 minutes by trying them on the same cuts the simulation is made of, which flatters it: on the real 40 hours it doesn't pass even cut by cut (1.3, where 3 is needed). But anyone could search the public recording the same way. Against made-up miners with real skill it wins about nothing.
-- **An owner with no model can also win by luck.** Each name moves the reference by its own fixed amount, say 60 minutes later. Most fortnights none of them passes; in some, one is ahead day after day and takes the lot. The longer it runs, the more chances it gets: 17% over two weeks, 30% over four. Against made-up miners with real skill this too wins about nothing. Requiring the lead to hold over days is what stopped one stormy day from being enough: before that, 20 new names a day took 56%. A storm that lasts three days still counts as three separate days, and there it takes 21%.
-- **New names can pick their moment.** A name isn't marked down for rounds before it was first asked, or no newcomer could ever catch up. So an owner can keep adding names and keep the ones that happened to join at a good time. That gains a little in a storm (9% to 14%).
-- **Even with one name each, the best miner takes most of the pay.** Second place earns mostly by being the best on some days.
-- **These miners are made up,** and the 40 hours were calm. We tested the pay code, not a chain.
+- **We turned down pay that grows with proof.** It would have paid our example miner from about day 4 instead of day 9. But when no good miner is there, an owner with no model and 20 names would win four to six times as much by shifting the estimate.
+- **While there is no good miner, 20 names with no model can still win up to a quarter of the pay** by mixing the estimate with how long past cuts lasted. With our example miner there, they win about 1% in ordinary weeks. In stormy ones, where each day's cuts behave alike, it seldom passes the luck test either, and they win 17 to 21%.
+- **The best miner takes nearly all the pay.** Second place earns only by being better on some days.
+- **One person can probably still make a small Northern Powergrid fault count by ringing three times.** The feed adds up repeat calls: we saw 4 calls about a cut with 2 customers. Counting only confirmed customers would close this, but would have dropped 21 of the 46 cuts we had recorded there.
+- **These owners are made up** and the cuts come from nine days. We tested the pay code, not a chain.
 
 So this rule isn't safe to pay real money with yet.
-
-**The price is a longer wait, and today it means nobody would be paid.** Nobody can be paid before their seventh day. With a round every hour, a made-up newcomer that removes 35% of the reference's miss usually passes on day 7, one that removes 15% on day 8, and one that removes 10% on day 16. Once a miner passes, its earlier rounds count too. Our own example miner is so little ahead that about half the time it would need more than four weeks. Until somebody passes, the subnet pays nobody.
-
-**One person can probably still make a small Northern Powergrid fault count by ringing three times.** Three calls count in place of three confirmed customers, and the feed adds up repeat calls: we saw 4 calls about a cut with 2 customers. Counting confirmed customers only would close this, but it would drop 21 of the 46 settled cuts we recorded there with 3 or more customers listed. Today's rule drops 5.
 
 ### When is a cut over?
 
@@ -113,48 +129,7 @@ UK Power Networks publishes a restoration time. Northern Powergrid changes a sta
 
 ## Results so far
 
-### Two live rounds
-
-We sealed two rounds on cuts that were off at the time, then waited more than nine hours for each to close. 41 cuts were listed. 20 count: 15 ended within eight hours and 5 were still off. The other 21 were too small, had already ended, or could not be settled.
-
-| Miner | Round 1 (9 cuts) | Round 2 (11 cuts) | Both | Share of pay |
-|---|---|---|---|---|
-| Example miner | -32.8 | 85.2 | 32.1 | 50% |
-| A copy of the example miner | -33.1 | 85.4 | 32.1 | 50% |
-| The reference | 0.0 | 0.0 | 0.0 | 0% |
-
-*Average minutes closer than the reference, per cut. These rounds used our first reference, first example miner and first pay rule, all since replaced. They are always scored by the rules they were published under.*
-
-The example miner lost the first round and won the second. The copy had to split one payment with it, as intended, and the local chain revealed those weights.
-
-**This doesn't show the example miner is good.**
-- All of its gain came from the five cuts that lasted beyond eight hours. On the other 15 it did worse than the reference.
-- 15 of the 20 came with a company estimate. On those, the company's estimate was off by 153 minutes on average, the reference by 153, and the example miner by 154. It added nothing.
-- Our recorder lost its internet for 24 minutes just as round 1 needed a reading, which threw out three cuts. Two of them were still off before and after the gap. Counting those two would turn round 1 from -32.8 to +20.9. We kept the published rule for these two rounds and changed it for new ones.
-
-### The first reference was too weak, so we replaced it
-
-Repeating the power company's public estimate used to earn pay. The reason: we learned the "usual error" from cuts that had ended, then used it on cuts still running, and those tend to run longer. The new reference compares a cut only with past cuts that had lasted as long, and counts the ones still running. If the company's estimate has already passed, it looks at past cuts whose estimate had passed too.
-
-The pay rule replayed over the 40-hour recording, 25 overlapping rounds, 68 different cuts that count:
-
-| Miner | Minutes closer than the reference | Lead, against what chance gives (3 needed) | The same, day by day (2.5 needed) |
-|---|---|---|---|
-| A copy of the example miner | 2.9 | 0.6 | 0.7 |
-| Example miner | 2.8 | 0.6 | 0.7 |
-| The reference | 0.0 | 0.0 | 0.0 |
-| The company's estimate, unchanged | -3.5 | -0.4 | -1.4 |
-| Only the easy cuts | -36.6 | -4.3 | -1.2 |
-| Always "late" | -86.7 | -3.8 | -1.1 |
-| Always "soon" | -112.9 | -2.2 | -1.3 |
-
-**Nobody is paid here.** Nobody could be: the recording covers three calendar days and seven are needed. But the example miner's lead is also no bigger than luck could give, cut by cut.
-
-**Repeating the company's estimate loses in this table, but not on the unseen cuts.** There it was 4.8 minutes closer than this reference ([the test](#the-test-on-unseen-cuts)). Over every cut we have looked at since, repeating it in the rounds of today's rule would have been 1.9 minutes ahead: 0.6 times what chance gives, where 3 is needed, so it would still have earned nothing. But the reference is meant to be at least as good as what the company says for free, and it isn't. It was chosen on the recording in this table, which flatters it. We are replacing it.
-
-Both the reference and the meaning of "ended" changed on 27 December, when we decided that an end stands once the power has been back for an hour. That moved 33 of the answers above, in 9 cuts, so the forecasts had to learn the new meaning too.
-
-### The test on unseen cuts
+### The first test on unseen cuts
 
 From 26 December a second recorder ran in London, and nobody looked at how its cuts ended. What would count as a pass was written down first, at the top of [exam.py](ohmward/exam.py), and the model was frozen. We opened it once, on 1 January, with 403 settled cuts. 174 had lasted over three hours and 114 over six.
 
@@ -169,70 +144,89 @@ From 26 December a second recorder ran in London, and nobody looked at how its c
 - **When it ends: we lost.** The company's own estimate was 2.3 minutes closer than our model, and closer than our reference too.
 - **Will it be a long one: we won, by a little.** At six hours the model was ahead of both in practically every one of 4,000 random redraws of the cuts. At three hours the lead is thin: it was ahead of the company in only 65% of them.
 
-So the question our miners are paid for is changing, from "when will it end?" to "will it last?". A new test, on cuts that start from 2 January, will be written down before it is opened in the same way. These 403 cuts have been seen, so they can't test anything we change.
+So we changed the question miners are paid for, from "when will it end?" to "will it last?", and made the company's own estimate the thing to beat.
 
-The same sums on the recording the model was chosen on, before any of this (`python3 -m ohmward.exam practice`), on parts it hadn't learned from:
+### The new example miner
 
-| | Company's estimate | Reference | Our model |
-|---|---|---|---|
-| When it ends, minutes off | 138.7 | 132.8 | 133.5 |
-| Lasts beyond 3 hours, squared error of the chance | 0.236 | 0.232 | 0.229 |
-| Lasts beyond 6 hours, squared error of the chance | 0.174 | 0.185 | 0.171 |
+It reads what the company says caused the cut. When the power was switched off for safety, or is being routed round the fault, it is usually back sooner than the estimate suggests. On recorded cuts left out while it learned, squared error of the chance, lower is better:
 
-We also tried the weather: forecast wind, gusts and rain near each cut, using only forecasts already issued when we asked. It didn't help, and wind made the end time worse. The 40 hours were calm, with no lightning near any cut, so this says nothing about storms. The weather data isn't in this repo; it was the German weather service's ICON-D2 forecast, from [Open-Meteo.com](https://open-meteo.com/).
+| Will it last beyond | Company's estimate | New miner |
+|---|---|---|
+| 3 hours | 0.217 | 0.210 |
+| 4 hours | 0.211 | 0.199 |
+| 6 hours | 0.194 | 0.183 |
 
-## Check our live rounds
+Under the pay rule its lead is 3.6 times what chance gives, cut by cut, and about the 2.5 needed day by day (`python3 -m ohmward.longcut`). **This flatters it:** we chose what it reads by looking at these same cuts.
 
-Every round in [data/rounds](data/rounds) holds the list the miners were sent, their encrypted answers, and the opened ones. The recording they are judged by is in [data/sample](data/sample).
+### The next test, written down first
+
+So it gets a new test, on cuts that start from 2 January. The pass rule is at the top of [exam2.py](ohmward/exam2.py), and the miner, the score and the company's table are frozen: if any of them changes, the test won't open. It is opened once, at 800 cuts or after 14 January. Judged from past cuts we'd expect it to pass, but that estimate is as flattering as the figures above.
+
+### Nobody has been paid on testnet yet
+
+| Rounds | Question | Result |
+|---|---|---|
+| 2, on a local chain, 25 December ([data/rounds](data/rounds)) | When will it end? | Under our first pay rule the example miner and its copy split the pay. All their gain came from five cuts that lasted over eight hours |
+| 64, on testnet, 28 to 31 December ([data/testnet](data/testnet)) | When will it end? | 46 closed while we were recording. The example miner's lead was 1.9 times what chance gives, where 3 is needed, so it earned nothing |
+
+**The testnet rounds pay nobody, whatever they scored.** The first test showed that what they were measured against was weaker than the company's own free estimate. They don't count towards the new rule's seven days either.
+
+Later testnet rounds stay sealed for now, because they ask about cuts the next test is on. The older question, its two pay rules and their attacks are still in the code: see [AGENTS.md](AGENTS.md).
+
+## Mine with one command
+
+```
+git clone https://github.com/Abdul-Jimoh/ohmward && cd ohmward
+scripts/mine.sh                        # our example miner, under your name
+scripts/mine.sh --model my_model.py    # your own forecasts
+```
+
+No server and no open port. The first time it makes a wallet, and asks before spending any test TAO, which has no value. Your model is one Python function: it is given a cut from the list and returns a chance for each line. How to write it is at the top of [mine.py](ohmward/mine.py). Until the new rounds start on testnet, it waits for the first one.
+
+## Check any round yourself
+
+Install once with `python3 -m venv .venv && .venv/bin/pip install -e .`, then:
+
+```
+.venv/bin/python -m ohmward.check 20261230T090004Z   # one of the 64 on testnet
+.venv/bin/python -m ohmward.check                    # the newest closed round of the new kind, once they start
+.venv/bin/python -m ohmward.check all                # every round, and the scoreboard
+```
+
+It reads each answer's fingerprint back from the chain and checks that it came before the lock, opens the seals itself, reads how each cut ended from the recording, and adds up the scores. To do without our recording, give your own with `--recording`.
+
+For the two rounds of 25 December the chain ran on our own machine and is gone, so their fingerprints can't be looked up. To score older rounds all together:
 
 ```
 python3 -m ohmward.validator score --recording data/sample
-```
-
-To open the seals yourself instead of trusting ours, install the project (below), delete the `answers.json` files and run it again.
-
-What this does and doesn't prove: the encryption shows nobody could read an answer early. That it was made *before* the outcome rests on the fingerprint's place on the chain, and for these two rounds that chain ran on our own machine.
-
-### The first 64 rounds on testnet
-
-Since 28 December rounds are sealed on testnet, subnet 808, where the fingerprints are on a chain we don't run. We kept them closed while the test on unseen cuts was running, because they ask about the same cuts. The 64 sealed up to midnight on 31 December are now open, in [data/testnet](data/testnet), with our laptop's recording of those days:
-
-```
 python3 -m ohmward.validator score --rounds data/testnet/rounds --recording data/testnet/recording
 ```
-
-46 of them closed while we were recording. Over those, the example miner was 3.8 minutes closer than the reference on average. That is 1.9 times what chance gives, where 3 is needed, so it earned nothing. The other 18 pay nothing because the laptop wasn't recording when they closed.
-
-**These rounds won't pay anybody, whatever they score.** Their reference turned out to be weaker than the company's own estimate, so beating it proves little. They don't count towards the next pay rule's seven days either. Rounds about cuts that started on 2 January or later stay sealed, because those cuts are the next test.
 
 ## Run the whole subnet
 
 Needs Docker with 3 GB of memory, and Python 3.10 to 3.14.
 
 ```
-python3 recorder/record.py &     # leave running; a round needs fresh data
-scripts/local.sh up              # local chain, a subnet, three miners
-scripts/local.sh round           # seal a round on cuts that are off right now
-scripts/local.sh score           # score closed rounds, set weights on chain (needs a freshly started chain)
-scripts/local.sh pause           # stop the chain, keep its blocks; "up" carries on
+scripts/local.sh up        # a local chain, a subnet, the recorder, a validator that runs by itself, three miners
+scripts/local.sh second    # a second validator, which checks the first one's rounds
+scripts/local.sh log       # watch. The first round opens within three minutes
 scripts/local.sh down
 ```
 
-Tests: `.venv/bin/python -m pytest -q` after `up` has made the environment. The local chain's memory keeps growing: with 3 GB ours was killed after 34 minutes, so pause it between rounds. If it stops at once with "Cannot allocate memory", run `sysctl -w vm.overcommit_memory=1` inside Docker's virtual machine.
+On a server: [scripts/server.sh](scripts/server.sh). Tests: `.venv/bin/pip install -e '.[dev]' && .venv/bin/python -m pytest -q`. The local chain's memory keeps growing: with 3 GB ours was killed after 34 minutes. If it stops at once with "Cannot allocate memory", run `sysctl -w vm.overcommit_memory=1` inside Docker's virtual machine.
 
 ## What works and what doesn't
 
-**Works:** recording three networks, following each cut to a settled end, sealed rounds with signed requests, scoring two live rounds, weights set and revealed on a local chain, replay. On testnet: a subnet with three miners and a validator, and sealed rounds with their fingerprints on chain.
+**Works:** recording three networks and following each cut to a settled end. On a local chain: rounds every hour and for each new cut, three miners with no open port, a second validator that checks the first, weights set. On testnet: a subnet with three miners and a validator, and sealed rounds of the older question with their fingerprints on chain.
 
 **Not yet:**
-- On testnet, rounds are sealed and the first 64 have been scored, but no weights have been set there yet. All three miners and the only validator are ours and run on one laptop.
-- No miner has passed the luck test, so nobody has earned pay under the new rule.
+- The new question hasn't started on testnet, and no weights have been set there. All three miners and the only validator are ours and run on one laptop.
+- No miner has been paid on testnet. Under the new rule that takes at least seven days of rounds.
 - No page or app. Everything is in the terminal.
-- No model that beats the company's estimate on when the power comes back. On long cuts ours is a little ahead, over six days and 403 cuts.
-- The reference is weaker than the company's own estimate on the unseen cuts, so it has to be replaced before anyone is paid.
-- Miners are asked when a cut will end. The question our model passed the test on, whether a cut lasts, isn't in the rounds yet.
-- Many names can still win pay, by differing from each other or, while miners are weak, by luck. A single name with a trivial correction to the reference can too, and three calls from one person may still make a small fault count. All of this is measured [above](#what-can-still-be-cheated).
-- Some cuts go off again after more than an hour: eleven of the 237 we saw restored in the 40 hours, some more than once. We count the first end and treat the rest as a new outage. To the shop it may feel like one long cut.
+- No model that beats the company's estimate on when the power comes back. On whether a cut lasts ours is a little ahead, and the next test will show whether that holds.
+- We haven't interviewed a shop, or anyone else who would buy this.
+- Twenty names with no model can still win pay while there is no good miner, and three calls from one person may make a small fault count. Both are measured [above](#what-can-still-be-cheated).
+- Some cuts go off again after more than an hour: eleven of the 237 we saw restored in our first 40 hours, some more than once. We count the first end and treat the rest as a new outage. To the shop it may feel like one long cut.
 
 ## Data, credits and reuse
 
