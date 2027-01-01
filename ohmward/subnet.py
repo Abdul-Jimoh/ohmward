@@ -2,6 +2,7 @@
 
     python -m ohmward.subnet check                  what exists on testnet and what is left to do. Reads only, uses no key
     python -m ohmward.subnet make --wallet NAME     do what is left, asking before each step. Needs the wallet's password
+    python -m ohmward.subnet second --wallet NAME   register a second validator, validator2, and stake behind it, asking in the same way
 
 Each step first looks at the chain and is skipped if it is already done, so "make" can be run again after a failure. Give
 the chain a minute first: a step it accepted but doesn't show yet would be offered again. The price is read again after you
@@ -20,7 +21,8 @@ import bittensor as bt
 
 from . import chain
 
-ROLES = ("validator", "baseline", "simple", "copier")
+ROLES = ("validator", "baseline", "simple", "copier")  # the first one is staked behind
+SECOND = ("validator2",)
 MOST_FOR_THE_SUBNET = 1.5  # test TAO. It costs 1 unless somebody has just made another
 MOST_FOR_THE_NAMES = 0.5   # together. On a new subnet the first one costs 1, but the price halves about every 72 minutes
 MOST_FOR_A_FEE = 0.05
@@ -41,7 +43,7 @@ async def find(client, owner_hotkey):
     return max(owned, default=None)
 
 
-async def next_step(client, hotkeys, stake=STAKE):
+async def next_step(client, hotkeys, stake=STAKE, roles=ROLES):
     """(netuid, the first thing not done yet). The step is None when everything is. hotkeys: {role: address}, with "owner"."""
     netuid = await find(client, hotkeys["owner"])
     if netuid is None:
@@ -51,7 +53,7 @@ async def next_step(client, hotkeys, stake=STAKE):
     if not await client.query(("SubtensorModule", "SubtokenEnabled"), [netuid]):
         return netuid, Step("start the subnet", bt.StartCall(netuid=netuid), 0.0)
     graph = await client.subnets.metagraph(netuid)
-    left = [role for role in ROLES if graph.by_hotkey(hotkeys[role]) is None]
+    left = [role for role in roles if graph.by_hotkey(hotkeys[role]) is None]
     if left:
         cost = (await client.subnets.burn(netuid)).tao
         rise = (await client.query(("SubtensorModule", "BurnIncreaseMult"), [netuid]))["bits"] / 2 ** 64
@@ -59,9 +61,9 @@ async def next_step(client, hotkeys, stake=STAKE):
         return netuid, Step(f"register the {left[0]}", bt.BurnedRegister(netuid=netuid, hotkey_ss58=hotkeys[left[0]], max_burn_tao=cost),
                             cost,
                             wait_for_names(cost, len(left), rise, halves))
-    if graph.by_hotkey(hotkeys["validator"]).alpha_stake.rao == 0:
-        return netuid, Step("stake behind the validator", bt.AddStake(hotkey_ss58=hotkeys["validator"], netuid=netuid,
-                                                                      amount_tao=stake, slippage_protection=False), stake)
+    if graph.by_hotkey(hotkeys[roles[0]]).alpha_stake.rao == 0:
+        return netuid, Step(f"stake behind the {roles[0]}", bt.AddStake(hotkey_ss58=hotkeys[roles[0]], netuid=netuid,
+                                                                        amount_tao=stake, slippage_protection=False), stake)
     return netuid, None
 
 
@@ -75,12 +77,12 @@ def wait_for_names(cost, left, rise, halves):
     return f"the {left} left would cost {total:.2f} together, and we pay at most {MOST_FOR_THE_NAMES}. Try again in {minutes} minutes"
 
 
-async def make(client, coldkey, hotkeys, agree, stake=STAKE, capped=True):
+async def make(client, coldkey, hotkeys, agree, stake=STAKE, capped=True, roles=ROLES):
     """Do every step that isn't done, if agree(step) says so. Returns the netuid, or None if stopped before there is one.
     capped=False is for local chains, where a subnet costs 1,000 of the chain's play money."""
     last = None
     while True:
-        netuid, step = await next_step(client, hotkeys, stake)
+        netuid, step = await next_step(client, hotkeys, stake, roles)
         if step is None:
             return netuid
         if step.what == last:
@@ -89,7 +91,7 @@ async def make(client, coldkey, hotkeys, agree, stake=STAKE, capped=True):
             raise SystemExit(f"stopped before paying to {step.what}: {step.too_dear}")
         if not agree(step):
             return netuid
-        _, now = await next_step(client, hotkeys, stake)  # the answer may have taken a while
+        _, now = await next_step(client, hotkeys, stake, roles)  # the answer may have taken a while
         if now is None or now.what != step.what or now.cost > step.cost:
             continue  # ask again, at today's price
         step = now
@@ -104,7 +106,7 @@ def address(path):
 def addresses(wallet):
     """{role: address} from the wallet's public files. Opens no key and asks for no password."""
     folder = pathlib.Path(bt.Wallet(name=wallet).hotkey_file.path).parent
-    files = {role: folder / f"{role}pub.txt" for role in ("owner", *ROLES)}
+    files = {role: folder / f"{role}pub.txt" for role in ("owner", *ROLES, *SECOND)}
     return {role: address(f) for role, f in files.items() if f.exists()}, address(folder.parent / "coldkeypub.txt")
 
 
@@ -131,8 +133,8 @@ async def check(wallet):
                                        if step else "nothing, it is all done"))
 
 
-async def make_on_testnet(wallet):
-    for role in ROLES:
+async def make_on_testnet(wallet, roles=ROLES):
+    for role in roles:
         w = bt.Wallet(name=wallet, hotkey=role)
         if not w.hotkey_file.exists_on_device():
             w.create_new_hotkey(suppress=True)
@@ -148,9 +150,11 @@ async def make_on_testnet(wallet):
     owner.unlock_coldkey()  # now, so that no price goes stale while the password is typed
     async with bt.Subtensor("test") as client:
         try:
-            netuid = await make(client, owner, hotkeys, agree)
+            netuid = await make(client, owner, hotkeys, agree, roles=roles)
         except (RuntimeError, bt.BittensorError) as x:
             raise SystemExit(f"{x}\nWait a minute, then run this again: it carries on from what the chain shows as done")
+        if roles == SECOND and (await next_step(client, hotkeys, roles=roles))[1]:
+            raise SystemExit("stopped before it was finished. Run this again to carry on")
     if netuid is not None:
         folder = pathlib.Path("data/testnet")
         folder.mkdir(parents=True, exist_ok=True)
@@ -160,10 +164,10 @@ async def make_on_testnet(wallet):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("do", choices=["check", "make"])
+    ap.add_argument("do", choices=["check", "make", "second"])
     ap.add_argument("--wallet", default="ohmward")
     a = ap.parse_args()
-    asyncio.run(check(a.wallet) if a.do == "check" else make_on_testnet(a.wallet))
+    asyncio.run(check(a.wallet) if a.do == "check" else make_on_testnet(a.wallet, SECOND if a.do == "second" else ROLES))
 
 
 if __name__ == "__main__":

@@ -76,6 +76,18 @@ def test_a_no_halfway_keeps_what_is_done_and_can_be_carried_on():
     assert chain.done.count("register_subnet") == 1 and len(chain.members) == 4
 
 
+def test_a_second_validator_is_one_name_and_one_stake():
+    chain, keys = Chain(slot_costs=0.0005), KEYS | {"validator2": "5validator2"}
+    asyncio.run(subnet.make(chain, "coldkey", keys, lambda step: True))
+    chain.stake, before = 0, len(chain.done)
+    how = lambda agree: asyncio.run(subnet.make(chain, "coldkey", keys, agree, roles=subnet.SECOND))
+    asked = []
+    how(lambda step: asked.append(step) or True)
+    assert chain.done[before:] == ["burned_register", "add_stake"] and chain.members[-1] == "5validator2"
+    assert [s.intent.hotkey_ss58 for s in asked] == ["5validator2"] * 2 and asked[1].cost == 2
+    how(lambda step: pytest.fail("nothing is left to do"))
+
+
 def test_a_dear_subnet_isnt_bought():
     chain = Chain(subnet_costs=2.0)
     with pytest.raises(SystemExit):
