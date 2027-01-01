@@ -1,4 +1,5 @@
 """The few chain operations Ohmward needs, on whichever network it is pointed at."""
+import datetime as dt
 import hashlib
 
 import bittensor as bt
@@ -39,6 +40,16 @@ async def publish_note(client, netuid, hotkey, text):
     data = text.encode()
     call = bt.calls.Commitments.set_commitment(netuid=netuid, info={"fields": [[{f"Raw{len(data)}": data}]]})
     return must(await client.submit_call(call, hotkey, signer="hotkey"), "publishing the answer's fingerprint")
+
+
+async def block_time(client, block):
+    return dt.datetime.fromtimestamp(await client.query(("Timestamp", "Now"), [], block=block) / 1000, dt.timezone.utc)
+
+
+async def note_at(client, netuid, hotkey_ss58, block):
+    """What the miner had on chain as of an old block. Testnet keeps these, so anyone can look again later."""
+    c = await client.identity.commitment(netuid, hotkey_ss58, block=block)
+    return c.data if c else None
 
 
 async def published_note(client, netuid, hotkey_ss58):

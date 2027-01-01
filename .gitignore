@@ -1,6 +1,7 @@
 data/raw/
 data/recorder.log
 data/local/
+data/live/
 __pycache__/
 .pytest_cache/
 *.egg-info/
