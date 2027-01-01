@@ -1,6 +1,6 @@
 """How old must a power cut be before our answer is any use?
 
-    python3 -m ohmward.early      about twenty seconds
+    python3 -m ohmward.early      about twenty seconds. Ends with the squared error of both, for the README
 
 "Too early to say" is a real answer. We only say a cut will last, or won't, when the example miner is at least 70% sure
 (`round3.in_words`). For each of 3, 4 and 6 hours this prints, by the age of the cut: how often we'd have said anything, how
@@ -46,6 +46,10 @@ def main():
             us, them = said([(o, y) for _, o, y in first.values()]), said([(r, y) for r, _, y in first.values()])
             lasted = sum(y for *_, y in first.values()) / len(first)
             print(f"  {a:3} to {b:3} min   {len(first):4}  {lasted:6.0%}  " + "    ".join("".join(f"{x:8.0%}" for x in t) for t in (us, them)))
+    print("\nsquared error of the chance, every half hour of every cut, lower is better")
+    for line in lasting.LINES:
+        error = lambda k: sum((x[k] / 100 - x[3]) ** 2 for x in rows if x[2] == line) / sum(x[2] == line for x in rows)
+        print(f"  {line} hours   ours {error(5):.3f}   the company's {error(4):.3f}")
 
 
 if __name__ == "__main__":

@@ -10,7 +10,10 @@ cut, and PROOF_BY_DAY times counting day by day, by both ways of counting days. 
 too. What nobody has earned is sent to the subnet owner's slot, which is the network's way of paying nobody.
 
 A cut a miner says nothing about, and a round it misses, count as repeating the reference: no gain, no cost. So "too early
-to say" is a real answer, and nobody has to guess. Scores are added up, not averaged, so answering less never helps.
+to say" is a real answer, and nobody has to guess. Scores are added up, not averaged, so a skipped cut adds nothing.
+
+Your honest chance is the best answer for the score and for the first in the ranking. For those below it isn't quite: they are
+paid for moving the average of those above, so leaning a little further than you believe can pay more.
 
 `growing` is the rule we tried instead and turned down: a part of the pay as soon as a lead is part of the way to proven.
 `python3 -m ohmward.attack3` shows why.
