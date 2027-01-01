@@ -212,6 +212,23 @@ def test_a_round_from_list_to_opened_answers(world, monkeypatch):
     assert round3.load(folder)[1] == {MINER.ss58_address: given}
 
 
+def test_no_round_is_opened_while_the_chain_cant_be_reached(world, monkeypatch):
+    async def down(_):
+        raise ConnectionError
+    monkeypatch.setattr(FakeChain, "__aenter__", down)
+    with pytest.raises(ConnectionError):
+        asyncio.run(world.v.run_round(world.v.open))
+    assert world.v.folders() == []
+
+
+def test_a_round_cut_short_by_a_restart_is_closed_and_counts_for_nobody(world):
+    rounds.write(world.v.rounds / world.v.open["id"] / "round.json", world.v.open)
+    world.v.close_abandoned()
+    assert json.loads((world.v.rounds / world.v.open["id"] / "sealed.json").read_text()) == {}
+    world.v.open = None
+    assert world.v.score(world.feed.read()) == {}
+
+
 def test_it_asks_about_everything_once_an_hour_and_new_cuts_in_between(world, feed):
     asked = set()
 

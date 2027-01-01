@@ -39,6 +39,7 @@ LONGEST = 200_000             # bytes in one sealed answer's request
 TRIES = 5                     # answers one miner may post in a round; the last one counts
 STALE = dt.timedelta(minutes=10)
 WEIGHTS_EVERY = dt.timedelta(hours=3)
+AGAIN = dt.timedelta(minutes=20)   # until weights that failed are sent again: the chain allows one try in 100 blocks
 SLACK = 30                    # seconds a miner's clock may be off, and a request may take; the SDK remembers requests for twice this
 PER_MINUTE = 240              # requests from one address
 ROUND_ID = re.compile(r"\d{8}T\d{6}Z", re.ASCII)
@@ -107,9 +108,9 @@ class Validator:
 
     async def run_round(self, round_):
         folder = self.rounds / round_["id"]
-        rounds.write(folder / "round.json", round_)
-        say(f"round {round_['id']} open: {len(round_['cuts'])} cuts ({round_['about']})")
-        async with bt.Subtensor(self.network) as self.client:
+        async with bt.Subtensor(self.network) as self.client:  # first, so that no round is opened while the chain can't be reached
+            rounds.write(folder / "round.json", round_)
+            say(f"round {round_['id']} open: {len(round_['cuts'])} cuts ({round_['about']})")
             self.given, self.tries, self.open = {}, collections.Counter(), round_
             await asyncio.sleep(max(0, (dt.datetime.fromisoformat(round_["locks_at"]) - now()).total_seconds()))
             self.open = None
@@ -161,6 +162,7 @@ class Validator:
         self.open_seals()
         board = await asyncio.to_thread(self.score, recording)
         if self.weights and now() - self.sent >= WEIGHTS_EVERY:
+            self.sent = now() - WEIGHTS_EVERY + AGAIN  # if it fails
             await self.set_weights(board)
             self.sent = now()
 
@@ -171,7 +173,15 @@ class Validator:
             return None, seen
         return Recording(self.raw), log.stat().st_mtime
 
+    def close_abandoned(self):
+        """A round we were stopped in the middle of: whatever had arrived is lost, so it is closed with no answers and counts for nobody."""
+        for folder in self.folders():
+            if not (folder / "sealed.json").exists():
+                rounds.write(folder / "sealed.json", {})
+                say(f"{folder.name} was cut short, so it counts for nobody")
+
     async def lead(self):
+        self.close_abandoned()
         seen, asked = 0.0, {c for d in self.folders() for c in json.loads((d / "round.json").read_text())["cuts"]}
         while True:
             try:
@@ -179,8 +189,8 @@ class Validator:
                 if recording and recording.last_pass and now() - recording.last_pass < STALE:
                     round_ = self.choose(recording, now().replace(microsecond=0), asked)
                     if round_:
-                        asked |= set(round_["cuts"])
                         await self.run_round(round_)
+                        asked |= set(round_["cuts"])
                     if round_ is None or round_["about"] == "every cut":
                         await self.after(recording)
             except Exception as x:  # whatever goes wrong in one round, the next one is tried
