@@ -10,6 +10,7 @@ import hashlib
 import json
 import pathlib
 import re
+import time
 
 from . import forecast, scoring
 from .timeline import UTC, Recording, refuse_unseen
@@ -89,8 +90,12 @@ def load_answers(folder):
 
 
 def open_sealed(folder, wait=False, read=None):
-    """Decrypt every sealed answer once the beacon allows it and write answers.json."""
+    """Decrypt every sealed answer once the beacon allows it and write answers.json.
+
+    The beacon's signature is fetched once for each moment and every answer is tried with it. If it can't be fetched nothing is
+    written, so an outage never loses an honest answer, and an answer that is junk fails at once."""
     from bittensor import timelock
+    signature = functools.cache(timelock._core.get_signature_for_round)
     folder = pathlib.Path(folder)
     round_ = json.loads((folder / "round.json").read_text())
     opened = {}
@@ -99,11 +104,18 @@ def open_sealed(folder, wait=False, read=None):
             opened[hotkey] = {"text": None, "why": s.get("why", "no answer")}
             continue
         try:
-            text = timelock.decrypt(s["sealed"], wait=wait)
-            text = text.decode() if isinstance(text, bytes) else text
+            seal = timelock.Timelocked.parse(s["sealed"])
+        except timelock.TimelockError:
+            opened[hotkey] = {"text": None, "why": "not a sealed answer"}
+            continue
+        left = (seal.reveal_at - dt.datetime.now(UTC)).total_seconds()
+        if left > 0 and not wait:
+            raise timelock.TimelockNotReady(seal.reveal_round, seal.reveal_at, dt.timedelta(seconds=left))
+        time.sleep(max(0, left + 1) if left > 0 else 0)
+        key = signature(seal.reveal_round)
+        try:
+            text = bytes(timelock._core.decrypt_with_signature(seal.ciphertext, key)).decode()
             _, why = (read or read_payload)(round_, hotkey, text)
-        except timelock.TimelockNotReady:
-            raise
         except Exception as x:
             text, why = None, f"couldn't be opened: {type(x).__name__}"
         opened[hotkey] = {"text": text, "why": why}
