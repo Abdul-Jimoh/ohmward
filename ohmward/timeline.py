@@ -70,11 +70,16 @@ class Cut:
     lon: float | None = None
     area: str = ""
     versions: list = field(default_factory=list)
+    causes: list = field(default_factory=list)  # [(first seen, the network's code or name for the cause)], oldest first
 
     def at(self, moment):
         """The version on show at a moment, or None if we hadn't seen the cut yet."""
         seen = [v for v in self.versions if v.seen <= moment]
         return seen[-1] if seen else None
+
+    def cause(self, moment):
+        """What the network was giving as the cause at a moment, in its own words, or ""."""
+        return next((why for seen, why in reversed(self.causes) if seen <= moment), "")
 
     def counts(self):
         """Is it more than one or two homes, on more than one phone call?"""
@@ -96,7 +101,7 @@ def _ukpn(r):
         return None
     over = r["powercuttype"] == "Restored"
     return dict(id=r["incidentreference"], started=when(r["receiveddate"] or r["creationdatetime"]),
-                where=r.get("geopoint"), area=r["postcodesaffected"] or ""), dict(
+                where=r.get("geopoint"), area=r["postcodesaffected"] or "", cause=r.get("incidentcategory")), dict(
         state=RESTORED if over else OPEN, estimate=when(r["estimatedrestorationdate"]),
         ended=when(r["restoreddatetime"]) if over else None, customers=r["nocustomeraffected"] or 0,
         calls=r["nocallsreported"] or 0, stage=str(r["statusid"]))
@@ -104,7 +109,7 @@ def _ukpn(r):
 
 def _npg(r):
     over = r["incidentstatus"] == 6
-    return dict(id=r["reference"], started=when(r["loggedtime"]), where=r.get("geopoint"), area=r["area"] or ""), dict(
+    return dict(id=r["reference"], started=when(r["loggedtime"]), where=r.get("geopoint"), area=r["area"] or "", cause=r.get("powercutcategory")), dict(
         state=RESTORED if over else OPEN, estimate=when(r["estimatedtimetillresolution"]),
         ended=when(r["updatedate"]) if over else None,
         customers=(r["totalconfirmedpowercut"] or 0) + (r["totalpredictedpowercut"] or 0),
@@ -214,6 +219,8 @@ class Recording:
                     where = about["where"] or {}
                     cut = self.cuts[about["id"]] = Cut(about["id"], network, about["started"], where.get("lat"),
                                                       where.get("lon"), about["area"])
+                if (why := str(about.get("cause") or "")) != (cut.causes[-1][1] if cut.causes else ""):
+                    cut.causes.append((seen, why))
                 owner[x["key"]] = cut.id
                 live.setdefault(cut.id, set()).add(x["key"])
                 # One npg cut is published as a row per postcode. It is open while any of them is.
@@ -239,7 +246,7 @@ class Recording:
         for cut in self.cuts.values():
             seen = [v for v in cut.versions if v.seen <= past.until]
             if seen:
-                past.cuts[cut.id] = replace(cut, versions=seen)
+                past.cuts[cut.id] = replace(cut, versions=seen, causes=[x for x in cut.causes if x[0] <= past.until])
         return past
 
     @property
