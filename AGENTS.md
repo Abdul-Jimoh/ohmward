@@ -2,7 +2,7 @@
 
 Ohmward is a Bittensor subnet. Miners say whether a power cut that is off now will last beyond 3, 4 and 6 hours; the power companies' own feeds settle who was right.
 
-A round's `rules` number says what was asked and how it is paid. 1: two rounds on a local chain, "when will it end?". 2: the testnet rounds so far, the same question with a stricter pay rule. 3: "will it last?", the question the README describes. It has run on a local chain and not on testnet yet.
+A round's `rules` number says what was asked and how it is paid. 1: two rounds on a local chain, "when will it end?". 2: the testnet rounds up to 1 January, 19:00 UTC, the same question with a stricter pay rule. 3: "will it last?", the question the README describes. It has run on testnet since 1 January 2027, 19:30 UTC.
 
 ## Where things are
 
@@ -143,7 +143,7 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 
 Rules 3:
 
-- It has not run on testnet. Every miner and validator so far is the author's.
+- On testnet only since 1 January 2027, 19:30 UTC, with one validator. Every miner and validator so far is the author's.
 - With no good miner there, 20 names with no model that mix the company's estimate with how long past cuts lasted take 17% (+-15) of the pay, 25% (+-18) if those behind are replaced daily. In stormy weeks they take 17% (+-15) with the example miner there too, and 21% (+-15) when storms last three days.
 - Below first place the honest chance isn't the best-paid one. With calibrated made-up owners (`attack3`, "exactly right" table), leaning 1.2 times further takes the second from 28% to 31% and the weakest from 10% to 13% (each +-1 to 2, 120 runs); the best stays at 62%. Leaning 1.6 times gains nobody anything.
 - In simulated stormy weeks the example miner passes the luck test in few runs, so it earns about 4% there.
@@ -168,7 +168,7 @@ Rules 1 and 2:
 - `measure` and the two published rounds take a cut's last end, not the first one that stood for an hour.
 - The two live rounds were made with the first reference and first example miner. Both are in the git history at 1d6852d.
 - `Recording` ends for Northern Powergrid can't be trusted when the recorder was down at the time; `forecast.lives` treats them as "at least this long".
-- On testnet as subnet 808 since 28 December 2026, made with `scripts/testnet.sh make`. Rounds are sealed there by `ohmward/hourly.py`. The first 64 are in `data/testnet/rounds` and score the same from `data/testnet/recording` as from the full recording. 18 of them never closed, because the laptop wasn't recording at their closing time. No weights have been set yet; for these rounds `scripts/testnet.sh score` sends them all to uid 0. Later rounds ask about cuts kept for the next test, so they stay sealed and aren't here. Whether 2 test TAO of stake is enough for the weights to count is unknown until the first are sent. The miners publish 127.0.0.2, which testnet accepts and only the author's machine can reach.
+- On testnet as subnet 808 since 28 December 2026, made with `scripts/testnet.sh make`. Rounds of rules 2 were sealed there by `ohmward/hourly.py`, which was stopped on 1 January. The first 64 are in `data/testnet/rounds` and score the same from `data/testnet/recording` as from the full recording. 18 of them never closed, because the laptop wasn't recording at their closing time. No weights were ever set for these rounds: the first were sent on 1 January by the rules 3 validator, all to uid 0. Later rounds of rules 2 ask about cuts kept for the next test, so they stay sealed and aren't here. The chain accepted weights from a validator with 2 test TAO of stake, and keeps them sealed for about 72 minutes. For rules 2 the miners published 127.0.0.2, which testnet accepts and only the author's machine can reach.
 - `subnet.make` can't stop the price of the subnet itself rising in the seconds before the payment lands, and a step the chain accepted but doesn't show yet would be offered again if `make` were re-run at once.
 - `validator open` sends its request to whatever address a miner has published, private ones included.
 - `sealed.json` records the block each fingerprint was in, but those chains ran on the author's machine (the two rounds were on two different local chains, and the first is gone), so it is not independent proof of time.

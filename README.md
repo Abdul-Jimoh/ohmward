@@ -8,7 +8,7 @@ A closed fridge keeps food safe for [about four hours](https://www.food.gov.uk/s
 
 On 403 cuts nobody had looked at, our model told the long cuts from the short ones better than the power company's estimate did, by a little. It was **not** better at saying when the power would come back. [Both results are below](#the-first-test-on-unseen-cuts).
 
-*Built for the 2026 Bittensor Global Hackathon, Track 1. It is live on Bittensor's test network as subnet **808**, where it has sealed rounds since 28 December. Those rounds asked when a cut would end. The question on this page has run on a local chain and goes onto testnet next. No miner has earned pay on testnet yet: [here is why](#nobody-has-been-paid-on-testnet-yet).*
+*Built for the 2026 Bittensor Global Hackathon, Track 1. It is live on Bittensor's test network as subnet **808**, where it has sealed rounds since 28 December. The first ones asked when a cut would end. The question on this page has been asked there since 1 January, 19:30 UTC. No miner has earned pay on testnet yet: [here is why](#nobody-has-been-paid-on-testnet-yet).*
 
 ![A round being sealed: 21 real power cuts, three miners](docs/round.png)
 
@@ -170,10 +170,11 @@ So it gets a new test, on cuts that start from 2 January. The pass rule is at th
 |---|---|---|
 | 2, on a local chain, 25 December ([data/rounds](data/rounds)) | When will it end? | Under our first pay rule the example miner and its copy split the pay. All their gain came from five cuts that lasted over eight hours |
 | 64, on testnet, 28 December to midnight on 31 December UTC ([data/testnet](data/testnet)) | When will it end? | 46 closed while we were recording. The example miner's lead was 1.9 times what chance gives, where 3 is needed, so it earned nothing |
+| Since 1 January, 19:30 UTC, on testnet | Will it last? | Running now. Nobody can be paid in the first seven days |
 
-**The testnet rounds pay nobody, whatever they scored.** The first test showed that what they were measured against was weaker than the company's own free estimate. They don't count towards the new rule's seven days either.
+**Those 64 rounds pay nobody, whatever they scored.** The first test showed that what they were measured against was weaker than the company's own free estimate. They don't count towards the new rule's seven days either.
 
-Later testnet rounds stay sealed for now, because they ask about cuts the next test is on. The older question, its two pay rules and their attacks are still in the code: see [AGENTS.md](AGENTS.md).
+Later rounds of the older question stay sealed for now, because they ask about cuts the next test is on. The older question, its two pay rules and their attacks are still in the code: see [AGENTS.md](AGENTS.md).
 
 ## Mine with one command
 
@@ -219,10 +220,10 @@ On a server: [scripts/server.sh](scripts/server.sh). Tests: `.venv/bin/pip insta
 
 ## What works and what doesn't
 
-**Works:** recording three networks and following each cut to a settled end. On a local chain: rounds every hour and for each new cut, three miners with no open port, a second validator that checks the first, weights set. On testnet: a subnet with three miners and a validator, and sealed rounds of the older question with their fingerprints on chain.
+**Works:** recording three networks and following each cut to a settled end. On a local chain: rounds every hour and for each new cut, three miners with no open port, a second validator that checks the first, weights set. On testnet: a validator on a small server that seals a round every hour and for each new cut, with our three example miners beside it, every fingerprint on chain, and weights sent, which pay nobody so far. The second validator has run on a local chain only.
 
 **Not yet:**
-- The new question hasn't started on testnet, and no weights have been set there. All three miners and the only validator are ours and run on one laptop.
+- On testnet all three miners and the only validator are ours and run on one server. Nobody else has mined or validated yet.
 - No miner has been paid on testnet. Under the new rule that takes at least seven days of rounds.
 - No page or app. Everything is in the terminal.
 - No model that beats the company's estimate on when the power comes back. On whether a cut lasts ours is a little ahead, and the next test will show whether that holds.
