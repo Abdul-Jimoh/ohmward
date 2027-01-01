@@ -1,7 +1,7 @@
 """The cheats against rules 3, where miners answer "will it last?". Takes about ten minutes.
 
     python3 -m ohmward.attack3            every table
-    python3 -m ohmward.attack3 quick      a few runs of each, to see it work
+    python3 -m ohmward.attack3 quick      4 runs of each instead of 24, to see it work. Too few to catch cheats that win by luck
 
 One owner enters under many names. How much of the pay do they win? Each run is two weeks of hourly rounds on 70 cuts a day,
 drawn again, with repeats, from the cuts in data/practice and data/exam. "Stormy" draws each day's cuts from one five-hour
@@ -16,6 +16,7 @@ at a half and at three quarters came out the same way.
 """
 import collections
 import functools
+import math
 import multiprocessing
 import os
 import random
@@ -24,6 +25,7 @@ import sys
 from . import forecast, lasting, longcut, pay
 
 SKILL = {"best": 0.20, "second": 0.15, "weakest": 0.10}
+CLUE = {"best": 0.7, "second": 0.6, "weakest": 0.5}  # how far apart what they see is for a cut that lasts and one that doesn't, against its noise
 OWN_ERROR = 10  # percentage points, drawn once for each owner, cut and line
 NUDGE = 10
 OFFSETS = [sign * m for m in (1, 2, 3, 5, 7, 10, 15, 20, 30, 40) for sign in (1, -1)]  # points, one for each name
@@ -70,16 +72,19 @@ def weeks(r, stormy, days):
     return {d: sorted(v) for d, v in out.items()}
 
 
-def play(seed, owner, trick, names=1, renew="", stormy=0, days=DAYS, honest=None):
+def play(seed, owner, trick, names=1, renew="", stormy=0, days=DAYS, honest=None, exact=False):
     """What `pay.board` needs, with `owner` answering under this many names.
 
     Tricks with a model: "one name"; "nudged" and "moved 10 either way" (each name's answers moved at random); "1 apart";
     "taking turns" (each name only in its own rounds); "joining late" (one after another through the day); "splitting" (each
-    name uses the model on its own share of the cuts).
+    name uses the model on its own share of the cuts); "leaning 1.2" and "leaning 1.6" (every answer that many times
+    as far from the reference as the owner believes).
     With none: "late" and "soon" (100% or 0% on each name's own share of the cuts); "random"; "offsets" (the reference moved by
     the same amount every time, different for each name); "past cuts" (half the reference, half how often past cuts lasted, both
     free to work out, moved by a fixed amount for each name but the first); "one constant"; "company"; "always late"; "always soon".
     renew: "daily" registers every name again each day, "losers" only those behind the reference so far.
+    exact: the owners with a model know something (CLUE) and give exactly the chance that follows from it and the reference. The
+    others in this file are too timid for what they know, so for them leaning further would just be better forecasting.
     honest: who else plays. Left out, the other two owners, or our example miner against an owner with no model.
     """
     r = random.Random(f"{seed} {owner} {trick}")
@@ -87,7 +92,12 @@ def play(seed, owner, trick, names=1, renew="", stormy=0, days=DAYS, honest=None
     whose, coin = functools.cache(lambda cut: r.randrange(names)), functools.cache(lambda *k: r.choice((-1, 1)))
     if honest is None:
         honest = ["example"] if owner == "nobody" else [o for o in SKILL if o != owner]
-    model = lambda o, c, line, ref, y: clip(ref + SKILL[o] * (100 * y - ref) + OWN_ERROR * luck(o, c, line))
+    timid = lambda o, c, line, ref, y: clip(ref + SKILL[o] * (100 * y - ref) + OWN_ERROR * luck(o, c, line))
+
+    def right(o, c, line, ref, y):
+        clue = CLUE[o] * ((y - 0.5) * CLUE[o] + luck(o, c, line))
+        return clip(100 / (1 + (100 - ref) / ref * math.exp(-clue)))
+    model = right if exact else timid
     born, lead, out = [0] * names, [0] * names, {}
     for day, asks in sorted(weeks(random.Random(seed), stormy, days).items()):
         for j in range(names):
@@ -110,6 +120,7 @@ def play(seed, owner, trick, names=1, renew="", stormy=0, days=DAYS, honest=None
                 else:
                     p = model(owner, c, line, ref, y) + (j if trick == "1 apart" else NUDGE * luck(j, c, line) if trick == "nudged" and j else
                                                          NUDGE * coin(j, c, line) if trick == "moved 10 either way" and j else 0)
+                    p = ref + {"leaning 1.2": 1.2, "leaning 1.6": 1.6}.get(trick, 1) * (p - ref)
                 p = clip(p)
                 lead[j] += lasting.cost(ref, y) - lasting.cost(p, y)
                 said[f"{owner} {j}.{born[j]}"] = p
@@ -140,6 +151,8 @@ TABLES = {
     "An owner with a model, against two others": ([(o, "one name", 1) for o in SKILL] + [
         (o, t, 20) for o in SKILL for t in ("nudged", "moved 10 either way", "taking turns")] + [
         ("second", "splitting", 20), ("second", "1 apart", 20), ("second", "joining late", 20, "daily"), ("second", "joining late", 20, "losers")], {}),
+    "Owners whose chances are exactly right for what they know: does it pay to lean further?": (
+        [(o, t, 1) for o in SKILL for t in ("one name", "leaning 1.2", "leaning 1.6")], {"exact": True}),
     "Stormy": ([(o, "one name", 1) for o in SKILL] + [
         ("best", "taking turns", 20, "losers"), ("second", "joining late", 20, "losers"), ("weakest", "joining late", 20, "losers"),
         ("second", "moved 10 either way", 20), ("nobody", "late", 20, "losers"), ("nobody", "random", 20, "losers"),
@@ -149,6 +162,12 @@ TABLES = {
     "Four weeks instead of two": ([("nobody", "offsets", 20), ("nobody", "offsets", 20, "losers"), ("nobody", "past cuts", 20, "losers"),
                                    ("nobody", "past cuts", 1)], {"days": 28}),
 }
+
+
+def first_paid(seed):
+    """The day our example miner, alone, is first paid, under each rule: 29 if it isn't within four weeks."""
+    days = play(seed, "nobody", "company", days=28)
+    return [next((d + 1 for d in range(28) if pay.board({k: v for k, v in days.items() if k <= d}, rule)["example"]["share"] > 0), 29) for rule in RULES]
 
 
 def _run(job):
@@ -161,6 +180,10 @@ def main():
     runs = 4 if "quick" in sys.argv else RUNS
     real_cuts()  # once here, so the copies below start with it
     with multiprocessing.get_context("fork").Pool(max(1, (os.cpu_count() or 2) - 1)) as pool:
+        if runs < RUNS:
+            print("4 runs of each: enough to see it work, too few to catch cheats that win by luck. The README's table is from all 24.")
+        for name, x in zip(("nothing until proven", "grows with proof"), zip(*pool.map(first_paid, range(runs), 1))):
+            print(f"our example miner, alone, first paid, {name}: half the time by day {sorted(x)[(runs - 1) // 2]}, nine times in ten by day {sorted(x)[int(0.9 * (runs - 1))]}")
         for title, (rows, how) in TABLES.items():
             print(f"\n{title}\n{'':<46}{'nothing until proven':>22}{'grows with proof':>20}{'(our miner':>14}{'and there)':>12}")
             got = pool.map(_run, [(row, how, seed) for row in rows for seed in range(runs)], 1)
