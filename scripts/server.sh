@@ -65,15 +65,28 @@ need_key() {
 }
 
 validator() {
+  # one address may hold 20 connections, so nobody can use them all up by sending half a request on each
+  cat > /etc/systemd/system/ohmward-limit.service <<'UNIT'
+[Unit]
+Description=Limit connections to the Ohmward validator
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'iptables -C INPUT -p tcp --syn --dport 8808 -m connlimit --connlimit-above 20 -j REJECT || iptables -I INPUT -p tcp --syn --dport 8808 -m connlimit --connlimit-above 20 -j REJECT'
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable -q --now ohmward-limit
   unit ohmward-validator "Ohmward validator" "-m ohmward.serve --key $KEY --netuid $NETUID --network $NETWORK --recording $DATA/raw --folder $DATA/live --weights $*"
 }
 
 case "${1:-}" in
 record) install_it; unit ohmward-recorder "Ohmward recorder" recorder/record.py ;;
 first) [ -n "${2:-}" ] || { sed -n '2,13p' "$0"; exit 1; }
-  need_key "$KEY"; install_it; unit ohmward-recorder "Ohmward recorder" recorder/record.py; validator --address "$2" ;;
+  install_it; unit ohmward-recorder "Ohmward recorder" recorder/record.py; need_key "$KEY"; validator --address "$2" ;;
 second) [ -n "${2:-}" ] || { sed -n '2,13p' "$0"; exit 1; }
-  need_key "$KEY"; install_it; unit ohmward-recorder "Ohmward recorder" recorder/record.py; validator --follow "$2" ;;
+  install_it; unit ohmward-recorder "Ohmward recorder" recorder/record.py; need_key "$KEY"; validator --follow "$2" ;;
 miners) shift
   for x in "$@"; do
     need_key "${KEY%%/*}/${x%%=*}"

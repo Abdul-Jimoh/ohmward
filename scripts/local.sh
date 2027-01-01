@@ -20,7 +20,14 @@ export BT_CHAIN_ENDPOINT="${BT_CHAIN_ENDPOINT:-ws://127.0.0.1:9944}"
 
 [ -x "$PY" ] || { python3 -m venv .venv && .venv/bin/pip install -q -e '.[dev]'; }
 mkdir -p "$RUN"
-stop_ours() { if [ -f "$RUN/pids" ]; then xargs kill < "$RUN/pids" 2>/dev/null || true; rm -f "$RUN/pids"; fi; }
+# only if it is still ours: after a restart the same number can belong to another program
+stop_ours() {
+  [ -f "$RUN/pids" ] || return 0
+  while read -r pid; do
+    case "$(ps -o command= -p "$pid" 2>/dev/null)" in *ohmward.*|*recorder/record.py*) kill "$pid" 2>/dev/null || true ;; esac
+  done < "$RUN/pids"
+  rm -f "$RUN/pids"
+}
 
 case "${1:-}" in
 up)
