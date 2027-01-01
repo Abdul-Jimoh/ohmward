@@ -54,7 +54,7 @@ What we have, what shows it, and what is missing. The order and weights are the 
 | The next test, already written down and frozen | [exam2.py](ohmward/exam2.py) |
 | Over 400 tests, and each README claim matched to what shows it | [AGENTS.md](AGENTS.md), [tests](tests) |
 
-**Missing:** on testnet, the question described here has run only since 1 January, 19:30 UTC, so nobody has been paid. Every miner there is ours, and so is the one validator.
+**Missing:** on testnet, the question described here has run only since 1 January, 19:30 UTC, so nobody has been paid. Every miner there is ours, and so are both validators.
 
 ## Scalability and economic sustainability (10%)
 

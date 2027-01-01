@@ -143,7 +143,7 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 
 Rules 3:
 
-- On testnet only since 1 January 2027, 19:30 UTC, with one validator. Every miner and validator so far is the author's.
+- On testnet only since 1 January 2027, 19:30 UTC, and with a second validator since 19:59 UTC. Every miner and validator so far is the author's.
 - With no good miner there, 20 names with no model that mix the company's estimate with how long past cuts lasted take 17% (+-15) of the pay, 25% (+-18) if those behind are replaced daily. In stormy weeks they take 17% (+-15) with the example miner there too, and 21% (+-15) when storms last three days.
 - Below first place the honest chance isn't the best-paid one. With calibrated made-up owners (`attack3`, "exactly right" table), leaning 1.2 times further takes the second from 28% to 31% and the weakest from 10% to 13% (each +-1 to 2, 120 runs); the best stays at 62%. Leaning 1.6 times gains nobody anything.
 - In simulated stormy weeks the example miner passes the luck test in few runs, so it earns about 4% there.
@@ -172,7 +172,7 @@ Rules 1 and 2:
 - `subnet.make` can't stop the price of the subnet itself rising in the seconds before the payment lands, and a step the chain accepted but doesn't show yet would be offered again if `make` were re-run at once.
 - `validator open` sends its request to whatever address a miner has published, private ones included.
 - `sealed.json` records the block each fingerprint was in, but those chains ran on the author's machine (the two rounds were on two different local chains, and the first is gone), so it is not independent proof of time.
-- One validator has run. Agreement between two is tested on the scoring function, not on a network.
+- Under rules 2 only one validator ran. Agreement between two was tested on the scoring function, not on a network.
 - `//Name` keys are public development keys. `chain.refuse_dev_key` stops them being used off a local chain.
 - Extra names still pay, in `ohmward.attack`. With 20 names whose answers are each moved 45 minutes either way, the best owner goes from 83% to 91%, the second from 19% to 39%, the weakest from 2% to 9%. Moved by random amounts: 88%, 30%, 5%.
 - The luck test rewards a steady lead, not a big one. One name saying "the reference, plus 10 minutes if it is under 150 minutes away" takes 76% (+-17) from the example miner over two simulated weeks, 44% (+-19) over four. The constant was picked on the cuts the simulation redraws, which flatters it; on `data/practice` itself its lead is 1.3 times chance. Against the made-up skilled miners it takes about 0%.

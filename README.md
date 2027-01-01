@@ -220,10 +220,10 @@ On a server: [scripts/server.sh](scripts/server.sh). Tests: `.venv/bin/pip insta
 
 ## What works and what doesn't
 
-**Works:** recording three networks and following each cut to a settled end. On a local chain: rounds every hour and for each new cut, three miners with no open port, a second validator that checks the first, weights set. On testnet: a validator on a small server that seals a round every hour and for each new cut, with our three example miners beside it, every fingerprint on chain, and weights sent, which pay nobody so far. The second validator has run on a local chain only.
+**Works:** recording three networks and following each cut to a settled end. On a local chain: rounds every hour and for each new cut, three miners with no open port, a second validator that checks the first, weights set. On testnet: a validator on a small server that seals a round every hour and for each new cut, with our three example miners beside it, every fingerprint on chain, and weights sent, which pay nobody so far. A second validator on its own server has followed the first since 1 January, 19:59 UTC: it keeps its own recording, checks every answer on chain itself, and sends its own weights.
 
 **Not yet:**
-- On testnet all three miners and the only validator are ours and run on one server. Nobody else has mined or validated yet.
+- On testnet all three miners and both validators are ours. The miners and the first validator share one server. Nobody else has mined or validated yet.
 - No miner has been paid on testnet. Under the new rule that takes at least seven days of rounds.
 - No page or app. Everything is in the terminal.
 - No model that beats the company's estimate on when the power comes back. On whether a cut lasts ours is a little ahead, and the next test will show whether that holds.
