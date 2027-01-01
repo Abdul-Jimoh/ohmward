@@ -1,8 +1,12 @@
 # Ohmward
 
-The power goes out and a shop's freezers start to warm. Should the owner wait, or pay for a generator? All they have to go on is the power company's estimate, and it is often far out.
+One Thursday in July 2026 the power went off at a small café in Sheffield, at half past ten in the morning. The owner says he was told it was an easy fix, done by 10pm. It came back at about nine that night. By then the fridges had been off for ten and a half hours, and he threw away almost 40 kg of meat and cheese, worth nearly £3,000 by his own count ([BBC](https://www.aol.com/articles/cafe-loses-thousands-street-power-134905000.html), [YorkshireLive](https://www.examinerlive.co.uk/whats-on/whats-on-news/fuming-cafe-owner-loses-thousands-34394414)).
 
-**Ohmward forecasts when the power will really come back.** It is a Bittensor subnet: miners compete to forecast the end of real power cuts, their answers are sealed before anyone can know, and the power companies' own records decide who was right.
+A closed fridge keeps food safe for [about four hours](https://www.food.gov.uk/safety-hygiene/food-safety-in-a-power-cut-advice-for-consumers). So anyone who sells fresh food has one question when the lights go out: **is this going to be a long one?** If it is, the stock has to move now.
+
+**Ohmward is being built to answer that.** It is a Bittensor subnet: miners compete to forecast real power cuts while they are still going on, their answers are sealed before anyone can know, and the power companies' own records decide who was right.
+
+On 403 cuts nobody had looked at, our model told the long cuts from the short ones better than the power company's estimate did. It was **not** better at saying when the power would come back. [Both results are below](#the-test-on-unseen-cuts).
 
 *Built for the 2026 Bittensor Global Hackathon, Track 1. It is live on Bittensor's test network as subnet **808**, where it has sealed rounds since 28 December. No miner has earned pay under today's rule yet: [here is why](#what-can-still-be-cheated).*
 
@@ -15,18 +19,22 @@ You need Python 3.10 or newer. Nothing to install, no wallet, no sign-up.
 ```
 python3 -m ohmward.replay     # real power cuts, replayed: example miners, cheats, and the company's own estimate
 python3 -m ohmward.measure    # how far off the power companies' own estimates were
-python3 -m ohmward.exam practice    # does our model beat the company's estimate? The honest answer: barely
+python3 -m ohmward.exam practice    # our model against the company's estimate, on the recording it was chosen on
 ```
 
 Then check a round that was sealed live, from the encrypted answers up: [Check our live rounds](#check-our-live-rounds).
 
 ## The problem
 
-A shop full of frozen food loses power. If the owner waits and the cut runs long, the stock is lost. If they pay for a generator and the lights come back before it arrives, the money is wasted. They have to choose now, and the company's estimate is all they have.
+A shop, café or cold store loses power. If the owner waits and the cut runs long, the stock is lost. If they pay for a generator or a cold van and the lights come back first, the money is wasted. They have to choose early, and the company's estimate is all they have.
+
+Long cuts are common: of the 369 cuts in our test on unseen cuts that we could ask about in time, 137 lasted more than four hours.
 
 We measured those estimates ourselves. From the evening of 24 December we recorded two UK networks for 40 hours, with about six hours of gaps. 79 cuts ended with an estimate on show; 67 ended before it. The typical miss was 87 minutes.
 
-We have no figures for what a wrong guess costs a shop. The nearest we found is American and about phone masts: an AT&T patent on this same decision gives an example where sending a portable generator costs $1,300 on average, and about 40% of trips are wasted because the power is back before the crew arrives ([US 12,323,827](https://patents.google.com/patent/US12323827B2/en)).
+We don't claim Ohmward would have saved the café's stock. It was told an end time that turned out to be about right, and what it lost shows what a long cut costs, not that the estimate was wrong. A forecast also only helps if the shop can act on it.
+
+We have no figures for what a wrong guess typically costs a shop. The nearest we found is American and about phone masts: an AT&T patent on this same decision gives an example where sending a portable generator costs $1,300 on average, and about 40% of trips are wasted because the power is back before the crew arrives ([US 12,323,827](https://patents.google.com/patent/US12323827B2/en)).
 
 Phone networks, cold stores and generator-hire firms face the same choice. We haven't interviewed anyone yet, shops included, so who buys first is still open.
 
@@ -142,13 +150,28 @@ The pay rule replayed over the 40-hour recording, 25 overlapping rounds, 68 diff
 
 **Nobody is paid here.** Nobody could be: the recording covers three calendar days and seven are needed. But the example miner's lead is also no bigger than luck could give, cut by cut.
 
-Repeating the company's estimate loses here and in four-hour rounds. With an eight-hour round every half hour it is still 0.9 minutes ahead, far too little to be paid. We chose the reference on this same recording, and the lead is thin: redrawing the cuts at random, the company's estimate came out ahead about one time in three in the rounds of this table, more than half the time with a round every half hour, and one time in five to seven in four-hour rounds.
+**Repeating the company's estimate loses in this table, but not on the unseen cuts.** There it was 4.8 minutes closer than this reference ([the test](#the-test-on-unseen-cuts)). Over every cut we have looked at since, repeating it in the rounds of today's rule would have been 1.9 minutes ahead: 0.6 times what chance gives, where 3 is needed, so it would still have earned nothing. But the reference is meant to be at least as good as what the company says for free, and it isn't. It was chosen on the recording in this table, which flatters it. We are replacing it.
 
 Both the reference and the meaning of "ended" changed on 27 December, when we decided that an end stands once the power has been back for an hour. That moved 33 of the answers above, in 9 cuts, so the forecasts had to learn the new meaning too.
 
-### Can a model beat it?
+### The test on unseen cuts
 
-This is the question that decides the project, and **we don't know yet**. Our example miner averages three things: a curve of how long cuts last, the reference, and the company's estimate. Tested on parts of the recording it hadn't learned from:
+From 26 December a second recorder ran in London, and nobody looked at how its cuts ended. What would count as a pass was written down first, at the top of [exam.py](ohmward/exam.py), and the model was frozen. We opened it once, on 1 January, with 403 settled cuts. 174 had lasted over three hours and 114 over six.
+
+| | Company's estimate | Reference | Our model | |
+|---|---|---|---|---|
+| When it ends, minutes off | **140.4** | 145.2 | 142.7 | **Not passed** |
+| Lasts beyond 3 hours, squared error of the chance | 0.2132 | 0.2138 | **0.2125** | **Passed**, |
+| Lasts beyond 6 hours, squared error of the chance | 0.2116 | 0.2192 | **0.2041** | both together |
+
+*Lower is better. By the written rule, passing either question passes the test.*
+
+- **When it ends: we lost.** The company's own estimate was 2.3 minutes closer than our model, and closer than our reference too.
+- **Will it be a long one: we won, by a little.** At six hours the model was ahead of both in practically every one of 4,000 random redraws of the cuts. At three hours the lead is thin: it was ahead of the company in only 65% of them.
+
+So the question our miners are paid for is changing, from "when will it end?" to "will it last?". A new test, on cuts that start from 2 January, will be written down before it is opened in the same way. These 403 cuts have been seen, so they can't test anything we change.
+
+The same sums on the recording the model was chosen on, before any of this (`python3 -m ohmward.exam practice`), on parts it hadn't learned from:
 
 | | Company's estimate | Reference | Our model |
 |---|---|---|---|
@@ -156,11 +179,7 @@ This is the question that decides the project, and **we don't know yet**. Our ex
 | Lasts beyond 3 hours, squared error of the chance | 0.236 | 0.232 | 0.229 |
 | Lasts beyond 6 hours, squared error of the chance | 0.174 | 0.185 | 0.171 |
 
-*Lower is better.* The model beats the company's estimate, but on the end time it is no better than the reference, and it is only slightly ahead on long cuts. We also picked the model on this recording, which flatters it.
-
 We also tried the weather: forecast wind, gusts and rain near each cut, using only forecasts already issued when we asked. It didn't help, and wind made the end time worse. The 40 hours were calm, with no lightning near any cut, so this says nothing about storms. The weather data isn't in this repo; it was the German weather service's ICON-D2 forecast, from [Open-Meteo.com](https://open-meteo.com/).
-
-So a second recorder has been running since 26 December, and nobody looks at its outcomes until it has 400 settled cuts, 25 that lasted over 3 hours and 15 over 6, or 5 January is over. What counts as a pass was written down first, at the top of [exam.py](ohmward/exam.py), and the code gives the verdict. The model is frozen: if it, the reference or the practice recording changes, the exam won't open.
 
 ## Check our live rounds
 
@@ -174,7 +193,7 @@ To open the seals yourself instead of trusting ours, install the project (below)
 
 What this does and doesn't prove: the encryption shows nobody could read an answer early. That it was made *before* the outcome rests on the fingerprint's place on the chain, and for these two rounds that chain ran on our own machine.
 
-Since 28 December rounds are sealed on testnet, subnet 808, where the fingerprints are on a chain we don't run. Their files aren't here yet. They ask about the same cuts as our test on unseen data, so we don't open, score or publish them until that test has been run.
+Since 28 December rounds are sealed on testnet, subnet 808, where the fingerprints are on a chain we don't run. We kept them closed while the test on unseen cuts was running, because they ask about the same cuts.
 
 ## Run the whole subnet
 
@@ -199,8 +218,9 @@ Tests: `.venv/bin/python -m pytest -q` after `up` has made the environment. The 
 - On testnet, rounds are sealed but none has been scored, so no weights have been set there. All three miners and the only validator are ours and run on one laptop.
 - No miner has passed the luck test, so nobody has earned pay under the new rule.
 - No page or app. Everything is in the terminal.
-- No model that clearly beats the reference, and the evidence is thin: 40 hours over a quiet holiday. The test on unseen cuts comes next.
-- Miners are asked when a cut will end. The question about lasting beyond 3 and 6 hours is only in the test so far, not in the rounds.
+- No model that beats the company's estimate on when the power comes back. On long cuts ours is a little ahead, over six days and 403 cuts.
+- The reference is weaker than the company's own estimate on the unseen cuts, so it has to be replaced before anyone is paid.
+- Miners are asked when a cut will end. The question our model passed the test on, whether a cut lasts, isn't in the rounds yet.
 - Many names can still win pay, by differing from each other or, while miners are weak, by luck. A single name with a trivial correction to the reference can too, and three calls from one person may still make a small fault count. All of this is measured [above](#what-can-still-be-cheated). Rounds under the new pay rule have been sealed, but none has been scored yet.
 - Some cuts go off again after more than an hour: eleven of the 237 we saw restored in the 40 hours, some more than once. We count the first end and treat the rest as a new outage. To the shop it may feel like one long cut.
 

@@ -80,7 +80,7 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 | Reading a recording one pass at a time gives the same cuts as reading it whole | `tests/test_timeline.py::test_reading_one_pass_at_a_time_gives_the_same_cuts_as_reading_everything`, `::test_a_pass_whose_rows_are_split_up_is_still_read_as_one_pass` |
 | A cut off on both sides of a gap was still off, in new rounds only | `tests/test_scoring.py::test_a_cut_off_on_both_sides_of_a_gap_was_still_off`, `::test_the_published_rounds_keep_the_rule_they_were_published_under` |
 | Repeating the company's estimate loses on the practice recording in three of four settings, and is 0.9 minutes ahead in the fourth | `tests/test_forecast.py::test_on_the_practice_recording_the_company_estimate_is_level_with_the_reference_at_best` |
-| The model is no better than the reference on the end time, and slightly better on long cuts | `python3 -m ohmward.exam practice` |
+| On the practice recording the model is no better than the reference on the end time, and slightly better on long cuts | `python3 -m ohmward.exam practice` |
 | The pass rule, and that luck or guessing short doesn't pass | `tests/test_exam.py` |
 | The exam won't open early, or with a changed model | `tests/test_exam.py::test_too_few_cuts_opens_nothing`, `::test_a_changed_model_cant_sit_the_exam`, `::test_the_model_is_the_one_that_was_frozen` |
 | Late, altered, mistimed or junk answers are refused, and none of them can end the round | `tests/test_exchange.py` |
@@ -94,7 +94,9 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 ## Known limits
 
 - A local chain paused for hours falls behind the drand beacon and can't reveal weights for a long time. Run `scripts/local.sh down` and `up` before `score`.
-- No example miner clearly beats the reference: +2.8 minutes in the default replay, +1.1 with `--horizon 240 --every 30`, and 0.7 worse in `exam practice`.
+- On the unseen cuts (403 settled, opened once on 1 January 2027) the company's own estimate beat both the model and the reference on the end time: 140.4, 142.7 and 145.2 minutes off. The model passed on long cuts, clearly at 6 hours and thinly at 3.
+- The reference is weaker than the company's estimate there, so it has to be replaced before anyone is paid. Repeating the estimate in hourly rounds on those cuts would have been 1.9 minutes ahead, 0.6 times chance, where 3 is needed.
+- No example miner clearly beats the reference on the end time: +2.8 minutes in the default replay, +1.1 with `--horizon 240 --every 30`, and 0.7 worse in `exam practice`.
 - Weather was tried on `data/practice` and not used. That test needs downloaded forecasts and isn't in the repo.
 - The reference was chosen on `data/practice`, so its lead over the company's estimate there is flattering. With `--horizon 480 --every 30` the company's estimate is still 0.9 minutes ahead. With `--horizon 240 --every 30`, `always-late` is 1.6 minutes ahead of the reference on `data/sample`, far from passing the luck test. Rounds use 480.
 - `measure` and the two published rounds take a cut's last end, not the first one that stood for an hour.
