@@ -164,7 +164,7 @@ From 26 December a second recorder ran in London, and nobody looked at how its c
 | Lasts beyond 3 hours, squared error of the chance | 0.2132 | 0.2138 | **0.2125** | **Passed**, |
 | Lasts beyond 6 hours, squared error of the chance | 0.2116 | 0.2192 | **0.2041** | both together |
 
-*Lower is better. By the written rule, passing either question passes the test.*
+*Lower is better. By the written rule, passing either question passes the test. The recording is now public, so you can work it out again (about half a minute):* `python3 -m ohmward.exam open --recording data/exam`
 
 - **When it ends: we lost.** The company's own estimate was 2.3 minutes closer than our model, and closer than our reference too.
 - **Will it be a long one: we won, by a little.** At six hours the model was ahead of both in practically every one of 4,000 random redraws of the cuts. At three hours the lead is thin: it was ahead of the company in only 65% of them.

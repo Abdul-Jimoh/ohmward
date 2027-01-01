@@ -22,16 +22,18 @@ Ohmward is a Bittensor subnet. Miners forecast when power cuts that are off now 
 | `ohmward/replay.py`, `ohmward/measure.py` | Replay recorded cuts through the pay rule; measure the networks' own estimates |
 | `data/sample/` | The first 15 hours of the recording, which the two live rounds are scored on. Made by `scripts/bundle.py` |
 | `data/practice/` | The recording to 26 December, 13:24 UTC. The reference and the model were chosen on it |
+| `data/exam/` | The unseen recording the exam was opened on, 26 December to 1 January, copied out after it was opened |
 | `data/rounds/` | Rounds that were sealed live. `sealed.json` can be decrypted by anyone |
 
 ## Commands
 
-Python 3.10 to 3.14. The first six need nothing installed: they use only the standard library.
+Python 3.10 to 3.14. The first seven need nothing installed: they use only the standard library.
 
 ```
 python3 -m ohmward.replay        # past rounds on recorded cuts: example miners, cheats, the company's estimate
 python3 -m ohmward.measure       # how far off the networks' own estimates are
 python3 -m ohmward.exam practice # the model against the company's estimate and the reference, on held-out parts of data/practice
+python3 -m ohmward.exam open --recording data/exam   # the exam's result again, from the recording it was opened on (half a minute)
 python3 -m ohmward.attack        # one owner, many names, over made-up fortnights: share of pay under the old and new rule (about three minutes)
 python3 -m ohmward.exam odds      # how likely the exam is to come out each way, if the model is as good as on data/practice
 python3 -m ohmward.validator score --recording data/sample
@@ -81,6 +83,7 @@ scripts/testnet.sh check         # reads testnet only, but needs a wallet called
 | A cut off on both sides of a gap was still off, in new rounds only | `tests/test_scoring.py::test_a_cut_off_on_both_sides_of_a_gap_was_still_off`, `::test_the_published_rounds_keep_the_rule_they_were_published_under` |
 | Repeating the company's estimate loses on the practice recording in three of four settings, and is 0.9 minutes ahead in the fourth | `tests/test_forecast.py::test_on_the_practice_recording_the_company_estimate_is_level_with_the_reference_at_best` |
 | On the practice recording the model is no better than the reference on the end time, and slightly better on long cuts | `python3 -m ohmward.exam practice` |
+| The exam's result: behind on the end time, passed on long cuts | `python3 -m ohmward.exam open --recording data/exam` |
 | The pass rule, and that luck or guessing short doesn't pass | `tests/test_exam.py` |
 | The exam won't open early, or with a changed model | `tests/test_exam.py::test_too_few_cuts_opens_nothing`, `::test_a_changed_model_cant_sit_the_exam`, `::test_the_model_is_the_one_that_was_frozen` |
 | Late, altered, mistimed or junk answers are refused, and none of them can end the round | `tests/test_exchange.py` |
