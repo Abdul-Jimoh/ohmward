@@ -19,8 +19,9 @@ SOURCES = {
             ("reference", "incidentid", "customerstagesequence", "postcode")),
     "nged": (NATIONAL_GRID, None),
 }
-# These move on every fetch without anything having happened.
-CLOCKS = {"elapsedtime", "duration", "id", "Upload Date"}
+# These move on every fetch without anything having happened. Northern Powergrid's updatedate alone was two thirds of its lines.
+# When something else changes, the line written still has them all, so the time a cut was first marked restored is kept.
+CLOCKS = {"elapsedtime", "duration", "id", "Upload Date", "updatedate"}
 
 
 def now():
